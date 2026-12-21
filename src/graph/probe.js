@@ -1,6 +1,7 @@
 import { runPage } from './gql.js';
 import { mapDeal, mapOrg, mapMessage, mapAgreement } from './read.js';
 import { getConnection } from './state.js';
+import { dealCalls, managerOf, ticketCount, issueLooms, calendarEvidence } from './extras.js';
 
 async function timed(name, fn) {
   const t0 = Date.now();
@@ -18,7 +19,11 @@ const fromPage = (page, okWhen = (p) => p.rows.length > 0, detail = '') =>
     : { ok: okWhen(page), rows: page.rows.length, detail };
 
 // B4 probe set, one first page each, so the admin can see which reads work on this site.
-export function runProbes({ issueAri } = {}, deps = {}) {
+export function runProbes({ issueAri, userAri, dealAri, accountName } = {}, deps = {}) {
+  const extra = (name, fn) => timed(name, async () => {
+    const r = await fn();
+    return { ok: r.available, rows: r.available ? 1 : 0, detail: r.reason ?? 'readable' };
+  });
   return Promise.all([
     timed('A: deals readable', async () => {
       const p = await runPage('deals', ['ExternalDeal'], deps);
@@ -44,6 +49,11 @@ export function runProbes({ issueAri } = {}, deps = {}) {
       const p = await runPage('messages', ['ExternalMessage'], { params: { issueAri }, ...deps });
       return fromPage(p, undefined, p.rows[0] ? mapMessage(p.rows[0].m).text.slice(0, 60) : '');
     }),
+    extra('J3: calls on a deal', () => dealCalls({ dealAri }, deps)),
+    extra('N1: AE manager', () => managerOf({ userAri }, deps)),
+    extra('N2: support tickets', () => ticketCount({ accountName }, deps)),
+    extra('N3: Loom on the issue', () => issueLooms({ issueAri }, deps)),
+    extra('J4: calendar evidence', () => calendarEvidence({ userAri, windowStart: '2000-01-01', windowEnd: '2000-01-02' }, deps)),
     timed('J2: agreement document', async () => {
       const p = await runPage('documents', ['ExternalDocument'], deps);
       const n = p.rows.filter((r) => mapAgreement(r.d)).length;

@@ -1,6 +1,7 @@
 import { normaliseDomain } from '../core/domain.js';
 import { runPage } from './gql.js';
 import { PARTNER_TOKEN } from './objects.js';
+import { isBenchDomain, isBenchDeal } from './bench.js';
 
 const CRM_HOST = /salesforce|force\.com|hubspot|pipedrive|zoho|crm\./i;
 const MAX_SCAN_PAGES = 8;
@@ -52,6 +53,7 @@ export function mapDeal(node, ownerNode) {
   const owner = userAccountId(ownerNode);
   return {
     dealId: node.externalId || node.id,
+    graphId: node.id ?? null,
     name: node.displayName ?? null,
     url: node.url ?? null,
     accountName: node.accountName ?? null,
@@ -100,7 +102,7 @@ const DEAL_TYPES = ['ExternalDeal', 'AtlassianUser'];
 // Incremental (X7): pass `since` (ISO time of the last refresh) to read only objects
 // changed after it, and `knownNames` (name -> domain from the index) so deals of
 // unchanged accounts still resolve.
-export async function readIndexPage({ cursor, since, knownNames } = {}, deps = {}) {
+export async function readIndexPage({ cursor, since, knownNames, skipBench } = {}, deps = {}) {
   const t0 = Date.now();
   const sinceMs = since ? Date.parse(since) : null;
   const incremental = Number.isFinite(sinceMs);
@@ -114,7 +116,7 @@ export async function readIndexPage({ cursor, since, knownNames } = {}, deps = {
     const names = { ...c.names };
     for (const r of page.rows) {
       const org = mapOrg(r.o);
-      if (!org.domain) continue;
+      if (!org.domain || (skipBench && isBenchDomain(org.domain))) continue;
       names[org.accountName.toLowerCase()] = org.domain;
       rows.push(org);
     }
@@ -134,7 +136,7 @@ export async function readIndexPage({ cursor, since, knownNames } = {}, deps = {
   }
   if (page.error) return { rows: [], nextCursor: null, done: true, error: page.error, ms: Date.now() - t0 };
   if (c.ownerPath !== ownerPath) console.log('[graph] owner path used:', ownerPath);
-  const deals = page.rows.map((r) => mapDeal(r.d, r.u));
+  const deals = page.rows.map((r) => mapDeal(r.d, r.u)).filter((d) => !(skipBench && isBenchDeal(d.dealId)));
   const { rows, unmapped } = groupByDomain(deals, c.names);
   const nextCursor = page.hasNextPage ? { ...c, after: page.endCursor, ownerPath } : null;
   return { rows, nextCursor, done: !page.hasNextPage, ownerPath, unmapped, ms: Date.now() - t0 };
