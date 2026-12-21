@@ -107,14 +107,14 @@ modules:
       queue: batsy-migrations
       function: run-migration
   scheduledTrigger:
-    - key: window-expiry
+    - key: window-expiry-schedule
       function: window-expiry
       interval: fiveMinute
     - key: migration-retry
       function: enqueue-migration
       interval: hour
   webtrigger:
-    - key: crm-push
+    - key: crm-push-trigger
       function: crm-push
       urlFormat: v2
       response:

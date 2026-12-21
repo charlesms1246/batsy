@@ -542,3 +542,13 @@ export async function nextMdfNumber() {
   const [{ n }] = await q('SELECT COUNT(*) AS n FROM mdf_claims');
   return Number(n) + 1;
 }
+
+export async function listAccounts() {
+  return (await q('SELECT domain, name, is_customer, account_type FROM crm_accounts ORDER BY name')).map((r) => ({
+    domain: r.domain,
+    name: r.name,
+    accountName: r.name,
+    isCustomer: bool(r.is_customer),
+    accountType: r.account_type,
+  }));
+}

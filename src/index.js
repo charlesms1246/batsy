@@ -1,0 +1,114 @@
+import ResolverModule from '@forge/resolver';
+import { Queue } from '@forge/events';
+import { migrations } from './db/schema.js';
+import { portalCheck, portalContext, portalDetail } from './services/portal.js';
+import { intake, decideRegistration, extendWindow, expireWindows } from './services/registrations.js';
+import { issueCheck } from './services/issue.js';
+import { recomputeCredits, ledgerGet, exportPayout, exportAttribution, ledgerReplay, scorecard } from './services/ledger.js';
+import * as admin from './services/admin.js';
+import { currentUser } from './services/jira.js';
+
+// The package is CommonJS; the bundler and plain Node expose its default differently.
+const Resolver = ResolverModule.default ?? ResolverModule;
+const resolver = new Resolver();
+const ctx = (req) => ({ accountId: req.context.accountId ?? null, cloudId: req.context.cloudId ?? null });
+
+const define = (name, fn) =>
+  resolver.define(name, async (req) => {
+    try {
+      return await fn(req.payload ?? {}, ctx(req), req);
+    } catch (e) {
+      console.log(`[resolver] ${name} failed:`, e.message);
+      throw new Error(e.message);
+    }
+  });
+
+// Portal (customers and anonymous users; answers come from Forge SQL only)
+define('portal.check', (p, c) => portalCheck({ domain: p.domain, actingFor: p.actingFor, accountId: c.accountId }));
+define('portal.context', (_p, c) => portalContext({ accountId: c.accountId }));
+define('portal.detail', (p, c, req) => portalDetail({ issueKey: p.issueKey ?? req.context.extension?.request?.key ?? req.context.extension?.issue?.key, accountId: c.accountId }));
+define('mdf.submit', (p, c) => admin.mdfSubmit({ ...p, accountId: c.accountId }));
+
+// Agents
+define('index.status', () => admin.indexStatus());
+define('index.refreshPage', async (p, c) => {
+  const me = await currentUser().catch(() => null);
+  return admin.indexRefreshPage({ cursor: p.cursor ?? null, accountId: c.accountId, displayName: me?.displayName ?? null });
+});
+define('issue.check', (p, c, req) => issueCheck({ issueKey: p.issueKey ?? req.context.extension?.issue?.key, accountId: c.accountId, cloudId: c.cloudId }));
+define('issue.decide', (p, c) => decideRegistration({ issueKey: p.issueKey, decision: p.decision, reason: p.reason, accountId: c.accountId }));
+define('issue.extend', (p, c) => extendWindow({ issueKey: p.issueKey, reason: p.reason, accountId: c.accountId }));
+define('ledger.recompute', (_p, c) => recomputeCredits({ accountId: c.accountId }));
+define('ledger.get', (p) => ledgerGet({ period: p.period }));
+define('ledger.replay', (p) => ledgerReplay({ period: p.period }));
+define('ledger.scorecard', () => scorecard());
+define('export.payout', (p) => exportPayout({ period: p.period }));
+define('export.attribution', (p) => exportAttribution({ period: p.period }));
+
+// Programme admin
+define('admin.getRules', () => admin.getRules());
+define('admin.saveRules', (p, c) => admin.saveRules({ rules: p.rules ?? p, accountId: c.accountId }));
+define('admin.partners.list', () => admin.partnersList());
+define('admin.partners.save', (p, c) => admin.partnersSave({ partners: p.partners, accountId: c.accountId }));
+define('admin.setup', (_p, c) => admin.setupRequestType({ accountId: c.accountId }));
+define('admin.loadDemo', (_p, c) => admin.loadDemo({ accountId: c.accountId }));
+define('admin.simulateClose', (p, c) => admin.simulateClose({ dealId: p.dealId, won: p.won, accountId: c.accountId }));
+define('admin.connectorStatus', () => admin.connectorStatus());
+define('admin.graphStatus', (_p, c) => admin.graphStatus({ accountId: c.accountId, cloudId: c.cloudId }));
+define('admin.verdictTable', () => admin.verdictTable());
+define('admin.partnerView', () => admin.partnerView());
+define('admin.push', (_p, c) => admin.pushSettings({ accountId: c.accountId }));
+define('admin.push.rotate', (_p, c) => admin.rotatePushSecret({ accountId: c.accountId }));
+define('admin.importCsv', (p, c) => admin.importCsv({ csv: p.csv, accountId: c.accountId }));
+define('admin.benchmark', (p, c) => admin.benchmark({ action: p.action, count: p.count, accountId: c.accountId }));
+define('admin.mdf.list', () => admin.mdfList());
+define('admin.mdf.decide', (p, c) => admin.mdfDecide({ claimKey: p.claimKey, status: p.status, accountId: c.accountId }));
+define('admin.mdf.budget', (p, c) => admin.mdfBudget({ ...p, accountId: c.accountId }));
+define('admin.overlaps.upload', (p, c) => admin.overlapsUpload({ partnerId: p.partnerId, rows: p.rows, accountId: c.accountId }));
+
+export const resolverHandler = resolver.getDefinitions();
+export { resolverHandler as resolver };
+
+// Schema: queued on install and upgrade, retried hourly; each run applies only pending operations.
+const migrationQueue = new Queue({ key: 'batsy-migrations' });
+export async function enqueueMigration() {
+  await migrationQueue.push({ body: { at: Date.now() } });
+}
+
+export async function runMigration() {
+  const deadline = Date.now() + 60000;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      const applied = await migrations.run();
+      console.log('[migration] applied:', applied);
+      return;
+    } catch (e) {
+      lastError = e;
+      console.log('[migration] retrying:', e.message);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  throw lastError;
+}
+
+// A portal request was created: turn it into a registration if it carries the panel's data.
+export async function onRequestCreated(event) {
+  const key = event?.issue?.key;
+  if (!key) return;
+  try {
+    const reg = await intake(key);
+    if (reg) console.log(`[intake] ${key}: ${reg.verdict} → ${reg.status}`);
+  } catch (e) {
+    console.log(`[intake] ${key} failed:`, e.message);
+  }
+}
+
+export async function windowExpiry() {
+  const res = await expireWindows();
+  if (res.reminded || res.expired) console.log('[windows]', res);
+}
+
+export async function crmPush(request) {
+  return { outputKey: await admin.handlePush(request) };
+}

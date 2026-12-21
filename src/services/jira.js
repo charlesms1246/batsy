@@ -165,3 +165,15 @@ export async function currentUser() {
   const res = await api.asUser().requestJira(route`/rest/api/3/myself`);
   return res.ok ? res.json() : null;
 }
+
+export async function createIssue({ projectKey, issueTypeId, summary, description }) {
+  const body = {
+    fields: {
+      project: { key: projectKey },
+      issuetype: { id: String(issueTypeId) },
+      summary,
+      description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: description }] }] },
+    },
+  };
+  return call(await asApp(route`/rest/api/3/issue`, json('POST', body)), 'Create issue');
+}
