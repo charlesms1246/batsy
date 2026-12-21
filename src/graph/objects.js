@@ -1,0 +1,117 @@
+// Builders for the connector payloads. Every object is workspace-readable: the
+// connector has no auth provider, so the platform only accepts workspace scope.
+const SCHEMA_VERSION = '2.0';
+const CRM_URL = 'https://crm.example.com';
+
+export const PARTNER_TOKEN = /partner:([a-z0-9-]+)/i;
+
+export const workspacePermissions = () => [
+  { accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] },
+];
+
+// Agents only: USER principals by Atlassian account id. Empty list means the whole workspace.
+export function permissionPrincipals(accountIds = []) {
+  if (!accountIds.length) return workspacePermissions();
+  return [{ accessControls: [{ principals: accountIds.map((id) => ({ type: 'USER', atlassianAccountId: id })) }] }];
+}
+
+export function accountObject(a, seq = 1) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: `acct:${a.domain}`,
+    updateSequenceNumber: seq,
+    displayName: a.name,
+    url: `${CRM_URL}/accounts/${a.domain}`,
+    createdAt: a.createdAt,
+    lastUpdatedAt: a.createdAt,
+    permissions: workspacePermissions(),
+    'atlassian:customer-org': {
+      websiteUrl: `https://${a.domain}`,
+      accountType: a.accountType,
+      industry: a.industry,
+      status: a.accountType === 'Customer' ? 'ACTIVE' : 'PROSPECT',
+    },
+  };
+}
+
+export function dealObject(d, seq = 1) {
+  const status = d.isClosed ? (d.isWon ? 'WON' : 'LOST') : 'OPEN';
+  const attrs = {
+    stage: d.stage,
+    status,
+    accountName: d.accountName,
+    isClosed: !!d.isClosed,
+    opportunityAmount: { value: d.amount, currencyCode: d.currency || 'USD' },
+  };
+  if (d.isClosed && d.closedAt) attrs.dealClosedAt = d.closedAt;
+  if (d.partnerId) {
+    attrs.entityExtendedValues = [
+      { fieldId: 'partner', fieldValue: d.partnerId, fieldDisplayName: { displayName: 'Partner' }, isDisplayed: true },
+    ];
+  }
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: d.dealId,
+    updateSequenceNumber: seq,
+    displayName: d.name,
+    description: d.partnerId ? `${d.name} partner:${d.partnerId}` : d.name,
+    url: `${CRM_URL}/deals/${d.dealId}`,
+    createdAt: d.createdAt,
+    lastUpdatedAt: d.lastUpdatedAt || d.createdAt,
+    owners: (d.ownerAccountIds || []).map((accountId) => ({ accountId })),
+    permissions: workspacePermissions(),
+    'atlassian:deal': attrs,
+  };
+}
+
+export function conversationObject(c, seq = 1) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: c.id,
+    updateSequenceNumber: seq,
+    displayName: c.name,
+    url: `https://teams.example.com/channels/${c.id}`,
+    createdAt: c.createdAt,
+    lastUpdatedAt: c.createdAt,
+    permissions: workspacePermissions(),
+    'atlassian:conversation': { type: 'channel', membershipType: 'shared', workspace: 'Partner shared channels', topic: c.name },
+  };
+}
+
+export function messageObject(m, seq = 1) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: m.id,
+    updateSequenceNumber: seq,
+    description: m.text,
+    url: `https://teams.example.com/channels/${m.conversationId}/${m.id}`,
+    createdAt: m.createdAt,
+    lastUpdatedAt: m.createdAt,
+    containerKey: { type: 'atlassian:conversation', value: { entityId: m.conversationId } },
+    permissions: workspacePermissions(),
+    associations: {
+      updateSequenceNumber: seq,
+      lastUpdatedAt: m.createdAt,
+      set: [{ associationType: 'issueIdOrKeys', values: [m.issueKey] }],
+    },
+    'atlassian:message': {},
+  };
+}
+
+export function documentObject(d, seq = 1) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: d.id,
+    updateSequenceNumber: seq,
+    displayName: `${d.title} partner:${d.partnerId}`,
+    url: `https://docs.example.com/agreements/${d.id}`,
+    createdAt: d.signedAt,
+    lastUpdatedAt: d.signedAt,
+    permissions: workspacePermissions(),
+    'atlassian:document': {
+      type: { category: 'DOCUMENT', mimeType: 'text/plain' },
+      content: { mimeType: 'text/plain', text: `${d.title}. Signed ${d.signedAt.slice(0, 10)}.` },
+      labels: [`partner:${d.partnerId}`],
+    },
+  };
+}

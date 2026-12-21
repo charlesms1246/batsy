@@ -1,0 +1,68 @@
+import { runPage } from './gql.js';
+import { mapDeal, mapOrg, mapMessage, mapAgreement } from './read.js';
+import { getConnection } from './state.js';
+
+async function timed(name, fn) {
+  const t0 = Date.now();
+  try {
+    const r = await fn();
+    return { name, ok: r.ok, rows: r.rows, ms: Date.now() - t0, detail: r.detail };
+  } catch (e) {
+    return { name, ok: false, rows: 0, ms: Date.now() - t0, detail: String(e?.message ?? e) };
+  }
+}
+
+const fromPage = (page, okWhen = (p) => p.rows.length > 0, detail = '') =>
+  page.error
+    ? { ok: false, rows: 0, detail: page.error }
+    : { ok: okWhen(page), rows: page.rows.length, detail };
+
+// B4 probe set, one first page each, so the admin can see which reads work on this site.
+export function runProbes({ issueAri } = {}, deps = {}) {
+  return Promise.all([
+    timed('A: deals readable', async () => {
+      const p = await runPage('deals', ['ExternalDeal'], deps);
+      return fromPage(p, (x) => x.rows.length > 0, p.rows[0] ? `first stage: ${mapDeal(p.rows[0].d).stage}` : 'no deals');
+    }),
+    timed("A': owner via owns-deals", async () => {
+      const p = await runPage('dealsWithOwners', ['ExternalDeal', 'AtlassianUser'], deps);
+      const owned = p.rows.filter((r) => mapDeal(r.d, r.u).ownerAccountIds.length).length;
+      return fromPage(p, () => owned > 0, `${owned} of ${p.rows.length} deals have an owner`);
+    }),
+    timed('Accounts readable', async () => {
+      const p = await runPage('orgs', ['ExternalCustomerOrg'], deps);
+      const withDomain = p.rows.filter((r) => mapOrg(r.o).domain).length;
+      return fromPage(p, () => withDomain > 0, `${withDomain} of ${p.rows.length} accounts yield a domain`);
+    }),
+    timed('E: partner field readable', async () => {
+      const p = await runPage('deals', ['ExternalDeal'], deps);
+      const n = p.rows.filter((r) => mapDeal(r.d).partnerId).length;
+      return fromPage(p, () => n > 0, `${n} deals carry a partner`);
+    }),
+    timed('J1: message mentions issue', async () => {
+      if (!issueAri) return { ok: false, rows: 0, detail: 'no issue to test against' };
+      const p = await runPage('messages', ['ExternalMessage'], { params: { issueAri }, ...deps });
+      return fromPage(p, undefined, p.rows[0] ? mapMessage(p.rows[0].m).text.slice(0, 60) : '');
+    }),
+    timed('J2: agreement document', async () => {
+      const p = await runPage('documents', ['ExternalDocument'], deps);
+      const n = p.rows.filter((r) => mapAgreement(r.d)).length;
+      return fromPage(p, () => n > 0, `${n} agreements`);
+    }),
+  ]);
+}
+
+// F5: connected, yet nothing readable, usually Salesforce in "Query as needed" mode.
+export const salesforceModeBanner = ({ connected, dealsReadable }) => connected && dealsReadable === 0;
+
+export async function connectorStatus(deps = {}, store) {
+  const c = await getConnection(store);
+  if (!c) return { connected: false, connectionId: null, dealsReadable: 0, salesforceModeBanner: false };
+  const p = await runPage('deals', ['ExternalDeal'], deps);
+  const dealsReadable = p.error ? 0 : p.rows.length;
+  return {
+    connected: true, connectionId: c.connectionId, dealsReadable,
+    readError: p.error ?? null,
+    salesforceModeBanner: salesforceModeBanner({ connected: true, dealsReadable }),
+  };
+}

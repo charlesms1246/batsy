@@ -1,0 +1,214 @@
+import { normaliseDomain } from '../core/domain.js';
+import { runPage } from './gql.js';
+import { PARTNER_TOKEN } from './objects.js';
+
+const CRM_HOST = /salesforce|force\.com|hubspot|pipedrive|zoho|crm\./i;
+const MAX_SCAN_PAGES = 8;
+
+// ari:cloud:identity::user/712020:abc -> "712020:abc"
+const userAccountId = (node) => (node?.id ? String(node.id).split('user/')[1] ?? null : null);
+
+function domainFrom(candidate) {
+  if (!candidate) return null;
+  const n = normaliseDomain(candidate);
+  return n.ok ? n.domain : null;
+}
+
+// Customer org node -> plain account. The API does not expose websiteUrl, so the
+// domain comes from the first source that yields one.
+export function mapOrg(node) {
+  const url = node.url ? safeHost(node.url) : null;
+  const ext = node.externalId?.startsWith('acct:') ? node.externalId.slice(5) : null;
+  const domain =
+    domainFrom(node.websiteUrl) ||
+    (url && !CRM_HOST.test(url) ? domainFrom(url) : null) ||
+    domainFrom(ext) ||
+    domainFrom(node.displayName);
+  return {
+    domain,
+    accountId: node.externalId ?? null,
+    accountName: node.displayName,
+    accountType: node.accountType ?? null,
+    status: null,
+    isCustomer: /customer/i.test(node.accountType ?? ''),
+    deals: [],
+  };
+}
+
+function safeHost(u) {
+  try { return new URL(u).hostname; } catch { return null; }
+}
+
+export function partnerOf(node) {
+  const ext = node.entityExtendedValues?.find((v) => /partner/i.test(v.fieldId ?? ''));
+  if (ext?.fieldValue) return ext.fieldValue;
+  return node.description?.match(PARTNER_TOKEN)?.[1]?.toLowerCase() ?? null;
+}
+
+export function mapDeal(node, ownerNode) {
+  const stage = node.stage ?? null;
+  const isClosed = node.isClosed ?? /^closed|won|lost/i.test(`${stage} ${node.status}`);
+  const isWon = isClosed && (/^won$/i.test(node.status ?? '') || /won/i.test(stage ?? ''));
+  const owner = userAccountId(ownerNode);
+  return {
+    dealId: node.externalId || node.id,
+    name: node.displayName ?? null,
+    url: node.url ?? null,
+    accountName: node.accountName ?? null,
+    stage,
+    isClosed: !!isClosed,
+    isWon: !!isWon,
+    closedAt: node.dealClosedAt ?? null,
+    amount: node.opportunityAmount?.value ?? null,
+    currency: node.opportunityAmount?.currencyCode ?? null,
+    ownerAccountIds: owner ? [owner] : [],
+    partnerId: partnerOf(node),
+    lastUpdatedAt: node.lastUpdatedAt ?? null,
+  };
+}
+
+// Folds the deal rows (one per deal-owner pair) into one entry per deal.
+export function mergeDeals(deals) {
+  const byId = new Map();
+  for (const d of deals) {
+    const prev = byId.get(d.dealId);
+    if (!prev) byId.set(d.dealId, d);
+    else prev.ownerAccountIds = [...new Set([...prev.ownerAccountIds, ...d.ownerAccountIds])];
+  }
+  return [...byId.values()];
+}
+
+export function groupByDomain(deals, nameToDomain) {
+  const rows = new Map();
+  let unmapped = 0;
+  for (const d of mergeDeals(deals)) {
+    const domain = nameToDomain[d.accountName?.toLowerCase()] ?? null;
+    if (!domain) { unmapped++; continue; }
+    if (!rows.has(domain)) rows.set(domain, { domain, accountId: null, accountName: d.accountName, accountType: null, status: null, isCustomer: null, deals: [] });
+    const { accountName: _drop, ...deal } = d;
+    rows.get(domain).deals.push(deal);
+  }
+  return { rows: [...rows.values()], unmapped };
+}
+
+const ORG_TYPES = ['ExternalCustomerOrg'];
+const DEAL_TYPES = ['ExternalDeal', 'AtlassianUser'];
+
+// One page per call. cursor: null at the start, otherwise the previous nextCursor.
+// Orgs are scanned first and rows carry accountType/isCustomer; deal pages follow and
+// carry accountType null (merge by domain). cursor.names maps account name -> domain.
+export async function readIndexPage({ cursor } = {}, deps = {}) {
+  const t0 = Date.now();
+  const c = cursor ?? { phase: 'orgs', after: null, names: {}, ownerPath: null };
+  if (c.phase === 'orgs') {
+    const page = await runPage('orgs', ORG_TYPES, { after: c.after, ...deps });
+    if (page.error) return { rows: [], nextCursor: null, done: true, error: page.error, ms: Date.now() - t0 };
+    const rows = [];
+    const names = { ...c.names };
+    for (const r of page.rows) {
+      const org = mapOrg(r.o);
+      if (!org.domain) continue;
+      names[org.accountName.toLowerCase()] = org.domain;
+      rows.push(org);
+    }
+    const next = page.hasNextPage ? { ...c, after: page.endCursor, names } : { phase: 'deals', after: null, names, ownerPath: null };
+    return { rows, nextCursor: next, done: false, ms: Date.now() - t0 };
+  }
+  let ownerPath = c.ownerPath;
+  let page;
+  if (ownerPath !== 'owners-property') {
+    page = await runPage('dealsWithOwners', DEAL_TYPES, { after: c.after, ...deps });
+    if (!page.error) ownerPath = 'owns-deals';
+  }
+  if (!page || page.error) {
+    if (page?.error) console.log('[graph] owns-deals path failed, using deals only:', page.error);
+    page = await runPage('deals', DEAL_TYPES, { after: c.after, ...deps });
+    ownerPath = 'owners-property';
+  }
+  if (page.error) return { rows: [], nextCursor: null, done: true, error: page.error, ms: Date.now() - t0 };
+  if (c.ownerPath !== ownerPath) console.log('[graph] owner path used:', ownerPath);
+  const deals = page.rows.map((r) => mapDeal(r.d, r.u));
+  const { rows, unmapped } = groupByDomain(deals, c.names);
+  const nextCursor = page.hasNextPage ? { ...c, after: page.endCursor, ownerPath } : null;
+  return { rows, nextCursor, done: !page.hasNextPage, ownerPath, unmapped, ms: Date.now() - t0 };
+}
+
+async function scan(name, types, deps, keep) {
+  const out = [];
+  let after = null;
+  let truncated = false;
+  for (let i = 0; i < MAX_SCAN_PAGES; i++) {
+    const page = await runPage(name, types, { after, ...deps });
+    if (page.error) return { items: out, error: page.error, truncated };
+    for (const r of page.rows) { const v = keep(r); if (v) out.push(v); }
+    if (!page.hasNextPage) return { items: out, truncated };
+    after = page.endCursor;
+  }
+  return { items: out, truncated: true };
+}
+
+export function mapMessage(node) {
+  return { id: node.externalId || node.id, text: node.description ?? '', url: node.url ?? null, createdAt: node.createdAt ?? null };
+}
+
+// J1: messages that mention a Jira issue (needs the issue's ARI).
+export async function readMessages({ issueAri }, deps = {}) {
+  if (!issueAri) return { items: [], error: 'issueAri missing' };
+  const items = [];
+  let after = null;
+  for (let i = 0; i < MAX_SCAN_PAGES; i++) {
+    const page = await runPage('messages', ['ExternalMessage'], { params: { issueAri }, after, ...deps });
+    if (page.error) return { items, error: page.error };
+    items.push(...page.rows.map((r) => mapMessage(r.m)));
+    if (!page.hasNextPage) break;
+    after = page.endCursor;
+  }
+  return { items };
+}
+
+export function mapAgreement(node) {
+  const title = node.title || node.displayName || '';
+  const partnerId = title.match(PARTNER_TOKEN)?.[1]?.toLowerCase() ?? null;
+  return partnerId ? { partnerId, title: title.replace(PARTNER_TOKEN, '').trim(), url: node.url ?? null, signedAt: node.lastUpdatedAt ?? null } : null;
+}
+
+// J2: agreements on file, matched to a partner by the label token in the name.
+export async function readAgreements({ partnerId } = {}, deps = {}) {
+  const res = await scan('documents', ['ExternalDocument'], deps, (r) => {
+    const a = mapAgreement(r.d);
+    return a && (!partnerId || a.partnerId === partnerId) ? a : null;
+  });
+  return res;
+}
+
+// Live read for the issue panel: account, its deals with owners, threads, agreements.
+export async function issueLive({ domain, issueKey, issueAri, accountName, partnerId }, deps = {}) {
+  const d = normaliseDomain(domain);
+  if (!d.ok) return { error: d.reason };
+  let name = accountName;
+  let account = null;
+  if (!name) {
+    const orgs = await scan('orgs', ORG_TYPES, deps, (r) => { const o = mapOrg(r.o); return o.domain === d.domain ? o : null; });
+    account = orgs.items[0] ?? null;
+    name = account?.accountName;
+  }
+  const dealScan = name
+    ? await scan('dealsWithOwners', DEAL_TYPES, deps, (r) => {
+        const x = mapDeal(r.d, r.u);
+        return x.accountName?.toLowerCase() === name.toLowerCase() ? x : null;
+      })
+    : { items: [] };
+  const deals = mergeDeals(dealScan.items);
+  const [messages, agreements] = await Promise.all([readMessages({ issueAri }, deps), readAgreements({ partnerId }, deps)]);
+  return {
+    account: account ?? (name ? { domain: d.domain, accountName: name } : null),
+    deals,
+    owners: [...new Set(deals.flatMap((x) => x.ownerAccountIds))],
+    messages: messages.items,
+    agreements: agreements.items,
+    issueKey,
+    truncated: !!dealScan.truncated,
+    errors: [dealScan.error, messages.error, agreements.error].filter(Boolean),
+    readAt: new Date().toISOString(),
+  };
+}

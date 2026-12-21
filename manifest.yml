@@ -3,4 +3,39 @@ app:
     name: nodejs24.x
     architecture: arm64
   id: ari:cloud:ecosystem::app/f0e85eb5-2857-49c8-8e5d-d84723de5edc
-modules: {}
+permissions:
+  scopes:
+    - read:object:jira
+    - write:object:jira
+    - delete:object:jira
+    - storage:app
+    - read:graph:user:atlassian
+    - read:graph:issue:jira
+    - read:graph:deal:external
+    - read:graph:customer-org:external
+    - read:graph:message:external
+    - read:graph:conversation:external
+    - read:graph:document:external
+modules:
+  graph:connector:
+    - key: partner-ledger-crm-feed
+      name: Partner Ledger CRM feed
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: false
+      icons:
+        light: https://developer.atlassian.com/platform/forge/images/icons/forge.svg
+        dark: https://developer.atlassian.com/platform/forge/images/icons/forge.svg
+      objectTypes:
+        - atlassian:deal
+        - atlassian:customer-org
+        - atlassian:message
+        - atlassian:conversation
+        - atlassian:document
+      datasource:
+        onConnectionChange:
+          function: graph-connection-change
+  function:
+    - key: graph-connection-change
+      handler: graph/handlers.onConnectionChangeHandler
