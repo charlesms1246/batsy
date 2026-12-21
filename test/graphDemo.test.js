@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDemo, demoObjects, loadDemo, dealId } from '../src/graph/demoSources.js';
+import { buildDemo, demoObjects, loadDemoSources, demoSeed, dealId } from '../src/graph/demoSources.js';
 import { normaliseDomain } from '../src/core/domain.js';
 
 const demo = () => buildDemo({ ownerAccountId: 'acc-judge', issueKey: 'REG-31' });
@@ -77,10 +77,17 @@ test('agreements are labelled for their partner', () => {
 test('loadDemo is idempotent: same ids and sequence numbers twice', async () => {
   const writes = [];
   const write = async (_c, objs) => { writes.push(objs.map((o) => `${o.id}@${o.updateSequenceNumber}`)); return { accepted: objs.length, rejected: [] }; };
-  const a = await loadDemo({ connectionId: 'c1', ownerAccountId: 'u', write });
-  const b = await loadDemo({ connectionId: 'c1', ownerAccountId: 'u', write });
+  const a = await loadDemoSources({ connectionId: 'c1', installerAccountId: 'u' }, { write });
+  const b = await loadDemoSources({ connectionId: 'c1', installerAccountId: 'u' }, { write });
   assert.deepEqual(writes[0], writes[1]);
   assert.deepEqual(a, b);
   assert.equal(a.deals, 40);
   assert.equal(dealId(0), 'DL-0001');
+});
+
+test('demoSeed gives SQL the partners and the earlier registration', () => {
+  const s = demoSeed({ installerAccountId: 'u' });
+  assert.equal(s.partners.length, 2);
+  assert.deepEqual(s.registrations, [{ partnerId: 'partner-a', domain: 'globex.com', registeredAt: '2026-05-20T10:00:00Z' }]);
+  assert.equal(s.accounts.length, 25);
 });

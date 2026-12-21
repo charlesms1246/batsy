@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handlePush, simulateClose } from '../src/graph/push.js';
+import { pushCrmChange, simulateClose } from '../src/graph/push.js';
 import { buildDemo } from '../src/graph/demoSources.js';
 import { onConnectionChange, connectionStatus } from '../src/graph/connector.js';
 import { salesforceModeBanner, connectorStatus, runProbes } from '../src/graph/probe.js';
@@ -9,15 +9,15 @@ const capture = () => {
   const calls = [];
   return { calls, write: async (c, objs) => { calls.push({ c, objs }); return { accepted: objs.length, rejected: [] }; } };
 };
-const memStore = () => { const m = new Map(); return { get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } }; };
+const memStore = () => { const m = new Map(); return { getState: async (k) => m.get(k) ?? null, setState: async (k, v) => { m.set(k, v); } }; };
 const now = () => Date.parse('2026-12-01T00:00:00Z');
 
 test('button and trigger produce identical deal objects', async () => {
   const deal = buildDemo({ ownerAccountId: 'u' }).deals[1];
   const a = capture();
   const b = capture();
-  await simulateClose({ dealId: deal.dealId, won: true, connectionId: 'c', ownerAccountId: 'u', write: a.write, now });
-  await handlePush({ ...deal, stage: 'Closed Won', isClosed: true, isWon: true }, { connectionId: 'c', write: b.write, now });
+  await simulateClose({ dealId: deal.dealId, won: true }, { installerAccountId: 'u', connectionId: 'c', write: a.write, now });
+  await pushCrmChange({ ...deal, stage: 'Closed Won', isClosed: true, isWon: true }, { connectionId: 'c', write: b.write, now });
   assert.deepEqual(a.calls[0].objs, b.calls[0].objs);
   const obj = a.calls[0].objs[0];
   assert.equal(obj['atlassian:deal'].isClosed, true);
@@ -29,23 +29,23 @@ test('button and trigger produce identical deal objects', async () => {
 
 test('a lost close and an unknown deal', async () => {
   const w = capture();
-  const r = await simulateClose({ dealId: 'DL-0002', won: false, connectionId: 'c', ownerAccountId: 'u', write: w.write, now });
+  const r = await simulateClose({ dealId: 'DL-0002', won: false }, { installerAccountId: 'u', connectionId: 'c', write: w.write, now });
   assert.equal(w.calls[0].objs[0]['atlassian:deal'].status, 'LOST');
   assert.equal(r.ok, true);
-  assert.equal((await simulateClose({ dealId: 'nope', won: true, connectionId: 'c', ownerAccountId: 'u', write: w.write })).ok, false);
+  assert.equal((await simulateClose({ dealId: 'nope', won: true }, { installerAccountId: 'u', connectionId: 'c', write: w.write })).ok, false);
 });
 
 test('a non-closing stage change keeps the deal open', async () => {
   const w = capture();
   const deal = buildDemo({ ownerAccountId: 'u' }).deals[0];
-  await handlePush({ ...deal, stage: 'Proposal', isClosed: false }, { connectionId: 'c', write: w.write, now });
+  await pushCrmChange({ ...deal, stage: 'Proposal', isClosed: false }, { connectionId: 'c', write: w.write, now });
   assert.equal(w.calls[0].objs[0]['atlassian:deal'].status, 'OPEN');
   assert.equal(w.calls[0].objs[0]['atlassian:deal'].dealClosedAt, undefined);
 });
 
 test('a payload missing fields is refused without writing', async () => {
   const w = capture();
-  const r = await handlePush({ dealId: 'x' }, { connectionId: 'c', write: w.write });
+  const r = await pushCrmChange({ dealId: 'x' }, { connectionId: 'c', write: w.write });
   assert.equal(r.ok, false);
   assert.equal(w.calls.length, 0);
 });

@@ -26,8 +26,10 @@ export function mapOrg(node) {
     domainFrom(node.displayName);
   return {
     domain,
+    accountId: node.externalId ?? null,
     accountName: node.displayName,
     accountType: node.accountType ?? null,
+    status: null,
     isCustomer: /customer/i.test(node.accountType ?? ''),
     deals: [],
   };
@@ -50,6 +52,8 @@ export function mapDeal(node, ownerNode) {
   const owner = userAccountId(ownerNode);
   return {
     dealId: node.externalId || node.id,
+    name: node.displayName ?? null,
+    url: node.url ?? null,
     accountName: node.accountName ?? null,
     stage,
     isClosed: !!isClosed,
@@ -80,7 +84,7 @@ export function groupByDomain(deals, nameToDomain) {
   for (const d of mergeDeals(deals)) {
     const domain = nameToDomain[d.accountName?.toLowerCase()] ?? null;
     if (!domain) { unmapped++; continue; }
-    if (!rows.has(domain)) rows.set(domain, { domain, accountName: d.accountName, accountType: null, isCustomer: null, deals: [] });
+    if (!rows.has(domain)) rows.set(domain, { domain, accountId: null, accountName: d.accountName, accountType: null, status: null, isCustomer: null, deals: [] });
     const { accountName: _drop, ...deal } = d;
     rows.get(domain).deals.push(deal);
   }
@@ -93,7 +97,7 @@ const DEAL_TYPES = ['ExternalDeal', 'AtlassianUser'];
 // One page per call. cursor: null at the start, otherwise the previous nextCursor.
 // Orgs are scanned first and rows carry accountType/isCustomer; deal pages follow and
 // carry accountType null (merge by domain). cursor.names maps account name -> domain.
-export async function refreshPage({ cursor } = {}, deps = {}) {
+export async function readIndexPage({ cursor } = {}, deps = {}) {
   const t0 = Date.now();
   const c = cursor ?? { phase: 'orgs', after: null, names: {}, ownerPath: null };
   if (c.phase === 'orgs') {

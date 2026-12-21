@@ -1,5 +1,6 @@
 import { accountObject, dealObject, conversationObject, messageObject, documentObject } from './objects.js';
 import { writeObjects } from './ingest.js';
+import { getConnection } from './state.js';
 
 const BASE = Date.parse('2026-06-01T09:00:00Z');
 const DAY = 86400000;
@@ -94,11 +95,22 @@ export function demoObjects(demo, seq = 1) {
   ];
 }
 
+// The deterministic data set, for seeding SQL (partners, the earlier registration) and for tests.
+export function demoSeed({ installerAccountId = null } = {}) {
+  const d = buildDemo({ ownerAccountId: installerAccountId });
+  return {
+    partners: d.partners, registrations: [d.earlierRegistration], accounts: d.accounts,
+    deals: d.deals, messages: d.messages, agreements: d.agreements,
+  };
+}
+
 // Same ids and same sequence number on every run, so a second click rewrites
 // identical objects. Pass a higher seq to overwrite objects changed since.
-export async function loadDemo({ connectionId, ownerAccountId, issueKey, seq = 1, write = writeObjects }) {
-  const demo = buildDemo({ ownerAccountId, issueKey });
-  const result = await write(connectionId, demoObjects(demo, seq));
+export async function loadDemoSources({ installerAccountId, connectionId, issueKey, seq = 1 }, { write = writeObjects, store } = {}) {
+  const id = connectionId ?? (await getConnection(store))?.connectionId;
+  if (!id) return { error: 'not connected' };
+  const demo = buildDemo({ ownerAccountId: installerAccountId, issueKey });
+  const result = await write(id, demoObjects(demo, seq));
   return {
     accounts: demo.accounts.length, deals: demo.deals.length, partners: demo.partners.length,
     earlierRegistrations: 1, messages: demo.messages.length, agreements: demo.agreements.length,
