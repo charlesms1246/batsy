@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { call } from './api.js';
-import { Btn, Field, Msg, Spin, useLoad } from './ui.jsx';
+import { Btn, Field, Lozenge, Msg, Spin, useLoad } from './ui.jsx';
 
-const TABS = [['rules', 'Rules'], ['partners', 'Partners'], ['sources', 'Sources & demo'], ['health', 'Graph status'], ['verdicts', 'Verdicts'], ['partnerView', 'What partners can see']];
+const TABS = [['rules', 'Rules'], ['partners', 'Partners'], ['sources', 'Sources & demo'], ['health', 'Graph status'], ['mdf', 'MDF'], ['overlaps', 'Account lists'], ['verdicts', 'Verdicts'], ['partnerView', 'What partners can see']];
 
 export default function Admin() {
   const [tab, setTab] = useState('rules');
@@ -11,7 +11,7 @@ export default function Admin() {
       <h1>Programme</h1>
       <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'rules' && <Rules />}{tab === 'partners' && <Partners />}{tab === 'sources' && <Sources />}
-      {tab === 'health' && <Health />}{tab === 'verdicts' && <Verdicts />}{tab === 'partnerView' && <PartnerView />}
+      {tab === 'mdf' && <Mdf />}{tab === 'overlaps' && <Overlaps />}{tab === 'health' && <Health />}{tab === 'verdicts' && <Verdicts />}{tab === 'partnerView' && <PartnerView />}
     </div>
   );
 }
@@ -122,4 +122,68 @@ function PartnerView() {
   if (error) return <Msg tone="bad">{error}</Msg>;
   return <div><p className="sub">These four answers are everything a partner can learn while registering. No stage, amount, owner, date or other partner is ever shown.</p>
     {(data?.answers || []).map((a, i) => <div className="card" key={a.code || i}><div className="small sub">{a.code || a.answerCode}</div><div>{a.message}</div></div>)}</div>;
+}
+
+const TONE = { approved: 'ok', rejected: 'bad', pending: 'warn' };
+function Mdf() {
+  const { data, error, loading, reload } = useLoad(() => call('admin.mdf.list'));
+  const [msg, setMsg] = useState(null);
+  const [b, setB] = useState({ partnerId: '', period: '', budget: '' });
+  const wrap = (fn, payload) => async () => { setMsg(null); try { await call(fn, payload); reload(); } catch (e) { setMsg({ tone: 'bad', text: e.message }); } };
+  if (loading && !data) return <Spin />;
+  if (error) return <Msg tone="bad">{error}</Msg>;
+  const claims = data?.claims || [], budgets = data?.budgets || [];
+  return <div>
+    <h2 style={{ marginTop: 0 }}>Claims</h2>
+    <table><thead><tr><th>Claim</th><th>Partner</th><th>Activity</th><th className="num">Amount</th><th>Proof</th><th>Status</th><th /></tr></thead>
+      <tbody>{claims.map((c) => <tr key={c.claimKey}><td>{c.claimKey}</td><td>{c.partnerName || c.partnerId}</td><td>{c.activity}</td><td className="num">{c.amount} {c.currency}</td><td className="small sub">{c.proofText}</td>
+        <td><Lozenge tone={TONE[c.status] || ''}>{c.status}</Lozenge></td>
+        <td className="right">{c.status === 'pending' && <div className="row"><Btn small kind="primary" onClick={wrap('admin.mdf.decide', { claimKey: c.claimKey, status: 'approved' })}>Approve</Btn><Btn small kind="danger" onClick={wrap('admin.mdf.decide', { claimKey: c.claimKey, status: 'rejected' })}>Reject</Btn></div>}</td></tr>)}
+        {!claims.length && <tr><td colSpan="7" className="sub">No claims.</td></tr>}</tbody></table>
+    <Msg tone={msg?.tone}>{msg?.text}</Msg>
+    <h2>Budgets</h2>
+    <table><thead><tr><th>Partner</th><th>Period</th><th className="num">Budget</th><th className="num">Approved</th></tr></thead>
+      <tbody>{budgets.map((x, i) => <tr key={i}><td>{x.partnerName || x.partnerId}</td><td>{x.period}</td><td className="num">{x.budget}</td><td className="num">{x.approved ?? ''}</td></tr>)}</tbody></table>
+    <div className="row gap" style={{ alignItems: 'flex-end' }}>
+      <div><label htmlFor="bp">Partner id</label><input id="bp" value={b.partnerId} onChange={(e) => setB({ ...b, partnerId: e.target.value })} /></div>
+      <div><label htmlFor="bq">Period</label><input id="bq" placeholder="2027-Q1" value={b.period} onChange={(e) => setB({ ...b, period: e.target.value })} /></div>
+      <div><label htmlFor="bb">Budget</label><input id="bb" type="number" min="0" value={b.budget} onChange={(e) => setB({ ...b, budget: e.target.value })} /></div>
+      <Btn disabled={!b.partnerId || !b.period || b.budget === ''} onClick={wrap('admin.mdf.budget', { ...b, budget: Number(b.budget) })}>Set budget</Btn>
+    </div>
+  </div>;
+}
+
+// Lower case, no scheme, path or leading www. (the server normalises again).
+export const normDomain = (v) => v.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').split(/[/?#]/)[0].replace(/^www\./, '');
+export async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+function Overlaps() {
+  const { data } = useLoad(() => call('admin.partners.list'));
+  const partners = data?.partners || data || [];
+  const [partnerId, setPartnerId] = useState('');
+  const [status, setStatus] = useState('customer');
+  const [rows, setRows] = useState(null);
+  const [res, setRes] = useState(null);
+  const pick = async (e) => {
+    const file = e.target.files[0]; setRes(null); setRows(null);
+    if (!file) return;
+    const domains = [...new Set((await file.text()).split(/\r?\n/).map((l) => normDomain(l.split(',')[0])).filter((d) => d.includes('.')))];
+    setRows(await Promise.all(domains.map(async (d) => ({ hash: await sha256Hex(d), status }))));
+  };
+  const send = async () => {
+    try { await call('admin.overlaps.upload', { partnerId, rows: rows.map((r) => ({ ...r, status })) }); setRes({ tone: 'ok', text: `Uploaded ${rows.length} hashed domains.` }); setRows(null); }
+    catch (e) { setRes({ tone: 'bad', text: e.message }); }
+  };
+  return <div style={{ maxWidth: 520 }}>
+    <p className="sub">Upload a partner's account list (one domain per line). Domains are hashed with SHA-256 in your browser; the plain list never leaves it.</p>
+    <Field label="Partner" id="op"><select id="op" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}><option value="">Select…</option>{partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+    <Field label="Status for every row" id="os"><select id="os" value={status} onChange={(e) => setStatus(e.target.value)}><option value="customer">Customer</option><option value="prospect">Prospect</option></select></Field>
+    <Field label="CSV file" id="of"><input id="of" type="file" accept=".csv,.txt" onChange={pick} /></Field>
+    {rows && <Msg tone="info">{rows.length} unique domains ready.</Msg>}
+    <div className="gap"><Btn kind="primary" disabled={!partnerId || !rows?.length} onClick={send}>Upload hashes</Btn></div>
+    <Msg tone={res?.tone}>{res?.text}</Msg>
+  </div>;
 }

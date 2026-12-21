@@ -29,7 +29,12 @@ const h = {
     const code = d.startsWith('acme') ? 'EXISTING_CUSTOMER' : d.startsWith('dup') ? 'ALREADY_REGISTERED' : d.startsWith('rev') ? 'NEEDS_REVIEW' : 'NO_CONFLICT';
     return { valid: true, answerCode: code, message: answers[code], checkToken: 'tok-' + code };
   },
-  'portal.detail': () => ({ status: 'ACCEPTED_SOURCED', reason: 'Accepted as sourced: no conflicting deal in the CRM.', protectedUntil: new Date(now + 62 * 864e5).toISOString(), creditLines: [{ id: 1, period: '2027-Q1', kind: 'Sourced', amount: 4200, currency: 'USD' }] }),
+  'mdf.submit': async () => { await sleep(300); return { claimKey: 'MDF-7' }; },
+  'ledger.scorecard': () => ({ partners: [{ partnerId: 'partner-a', name: 'Northwind Partners', registrations: 12, accepted: 8, rejected: 4, won: 3, winRate: 0.375, sourced: 4200, influenced: 800, avgCycleDays: 61 }] }),
+  'issue.extend': async () => ({ ok: true, protectedUntil: new Date(now + 120 * 864e5).toISOString() }),
+  'admin.mdf.list': () => ({ claims: [{ claimKey: 'MDF-3', partnerName: 'Northwind Partners', activity: 'Webinar', amount: 1500, currency: 'USD', proofText: 'Invoice 221', status: 'pending' }], budgets: [{ partnerName: 'Northwind Partners', period: '2027-Q1', budget: 10000, approved: 0 }] }),
+  'admin.mdf.decide': () => ({ ok: true }), 'admin.mdf.budget': () => ({ ok: true }), 'admin.overlaps.upload': () => ({ ok: true }),
+  'portal.detail': () => ({ mdf: { budget: 10000, period: '2027-Q1', claims: [{ claimKey: 'MDF-3', activity: 'Webinar', amount: 1500, currency: 'USD', status: 'pending' }] }, status: 'ACCEPTED_SOURCED', reason: 'Accepted as sourced: no conflicting deal in the CRM.', protectedUntil: new Date(now + 62 * 864e5).toISOString(), creditLines: [{ id: 1, period: '2027-Q1', kind: 'Sourced', amount: 4200, currency: 'USD' }] }),
   'index.status': status,
   'index.refreshPage': async ({ cursor }) => { await sleep(500); const p = ++page; if (p >= 2) { page = 0; refreshed = Date.now(); } return { cursor: p, done: p >= 2, processed: p * 20, total: 40 }; },
   'ledger.recompute': async () => { await sleep(300); return { ok: true }; },
@@ -41,7 +46,9 @@ const h = {
   'export.attribution': () => ({ filename: 'attribution-2027-Q1.csv', csv: 'opportunity,partner\n006x,northwind\n' }),
   'ledger.replay': async () => { await sleep(400); return { differences: 0 }; },
   'issue.check': () => ({
-    decision: 'PENDING', account: { name: 'Acme Corp', domain: 'acme.com' },
+    decision: 'PENDING', protectedUntil: new Date(now + 30 * 864e5).toISOString(),
+    possibleMatches: [{ domain: 'acme.co.uk', name: 'Acme UK Ltd', score: 0.86 }], overlaps: [{ partnerName: 'Contoso Channel', status: 'customer' }],
+    audit: [{ event: 'check', decision: null, actor: 'Judge Agent', at: new Date(now - 3600e3).toISOString(), indexAgeMinutes: 12 }], account: { name: 'Acme Corp', domain: 'acme.com' },
     openDeals: [{ id: 'd1', name: 'Acme platform renewal', stage: 'Negotiation', amount: 120000, owner }, { id: 'd2', name: 'Acme add-on', stage: 'Prospecting', amount: 18000, owner: { name: 'Sam Rep' } }],
     owner, otherRegistrations: [{ key: 'REG-12', partner: 'Northwind Partners', status: 'Accepted', at: new Date(now - 20 * 864e5).toISOString() }],
     teams: [{ author: 'Sam Rep', at: new Date(now - 3600e3).toISOString(), text: 'REG-31: Acme asked us about this last week, hold on.' }],

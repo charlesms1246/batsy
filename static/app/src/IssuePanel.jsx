@@ -69,9 +69,15 @@ function Check({ issueKey, stamp }) {
     <Section title={`Teams messages (${teams.length})`}>
       {teams.length ? teams.map((m, i) => <div key={i} className="small" style={{ marginBottom: 6 }}><strong>{m.author}</strong> <span className="sub">{fmtDate(m.at)}</span><div>{m.text}</div></div>) : <div className="sub">No threads mention this request.</div>}
     </Section>
+    {(d.possibleMatches?.length > 0 || d.overlaps?.length > 0) && <Section title="Internal possible matches">
+      {d.possibleMatches?.map((m) => <div key={m.domain} className="row small"><strong>{m.name}</strong><span className="sub">{m.domain}</span><Lozenge tone={m.score >= 0.8 ? 'warn' : ''}>{Math.round(m.score * 100)}% match</Lozenge></div>)}
+      {d.overlaps?.map((o, i) => <div key={i} className="small gap">Account list of <strong>{o.partnerName}</strong> contains this domain: <Lozenge>{o.status}</Lozenge></div>)}
+    </Section>}
     <Section title="Agreement">
       {d.agreement ? <div>Agreement on file{d.agreement.signedAt ? `, signed ${d.agreement.signedAt}` : ''}{d.agreement.label ? ` (${d.agreement.label})` : ''}.</div> : <div className="sub">No agreement on file.</div>}
     </Section>
+    <Extend issueKey={issueKey} protectedUntil={d.protectedUntil} onDone={reload} />
+    <Audit audit={d.audit} />
     <Section title="Decision">
       <Field label="Reason (required, shown to the partner)" id="rs"><textarea id="rs" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <div className="row gap">
@@ -80,4 +86,36 @@ function Check({ issueKey, stamp }) {
       <Msg tone={result?.tone}>{result?.text}</Msg>
     </Section>
   </>;
+}
+
+function Extend({ issueKey, protectedUntil, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [res, setRes] = useState(null);
+  if (!protectedUntil) return null;
+  const go = async () => {
+    try {
+      const r = await call('issue.extend', { issueKey, reason: reason.trim() });
+      if (r.ok === false) throw new Error(r.error || 'Extension refused');
+      setRes({ tone: 'ok', text: `Protection extended until ${String(r.protectedUntil).slice(0, 10)}.` }); setOpen(false); setReason(''); onDone();
+    } catch (e) { setRes({ tone: 'bad', text: e.message }); }
+  };
+  return <Section title="Protection window">
+    <div>Protected until <strong>{String(protectedUntil).slice(0, 10)}</strong>.</div>
+    <Msg tone={res?.tone}>{res?.text}</Msg>
+    {open ? <>
+      <Field label="Reason for extending (required)" id="ex"><textarea id="ex" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <div className="row gap"><Btn kind="primary" disabled={!reason.trim()} onClick={go}>Approve extension</Btn><Btn onClick={() => setOpen(false)}>Cancel</Btn></div>
+    </> : <div className="gap"><Btn onClick={() => setOpen(true)}>Approve extension…</Btn></div>}
+  </Section>;
+}
+
+function Audit({ audit }) {
+  const [open, setOpen] = useState(false);
+  if (!audit) return null;
+  return <div className="gap">
+    <Btn small onClick={() => setOpen(!open)}>{open ? 'Hide audit' : `View audit (${audit.length})`}</Btn>
+    {open && <table className="gap"><thead><tr><th>When</th><th>Event</th><th>Decision</th><th>By</th><th className="num">Index age</th></tr></thead>
+      <tbody>{audit.map((a, i) => <tr key={i}><td>{fmtDate(a.at)}</td><td>{a.event}</td><td>{a.decision || '—'}</td><td>{a.actor}</td><td className="num">{a.indexAgeMinutes != null ? `${a.indexAgeMinutes} min` : ''}</td></tr>)}</tbody></table>}
+  </div>;
 }
