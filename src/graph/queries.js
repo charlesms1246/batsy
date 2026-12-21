@@ -43,7 +43,7 @@ export const QUERIES = {
   },
   managers: {
     env: 'TWG_QUERY_MANAGERS',
-    cypher: 'MATCH (u:AtlassianUser {ari: $userAri})-[:atlassian_user_is_external_worker]->(w:ExternalWorker)-[:external_worker_has_external_position]->(p:ExternalPosition)<-[:external_position_manages_external_position]-(mp:ExternalPosition)<-[:external_worker_has_external_position]-(m:ExternalWorker) RETURN m',
+    cypher: 'MATCH (u:AtlassianUser {ari: $userAri})-[:atlassian_user_is_external_worker]->(w:ExternalWorker)-[:external_worker_fills_external_position]->(p:ExternalPosition)<-[:external_position_manages_external_position]-(mp:ExternalPosition)<-[:external_worker_fills_external_position]-(m:ExternalWorker) RETURN m',
     params: [{ name: 'userAri', type: 'ARI', required: true }],
   },
   workItems: {
@@ -53,7 +53,7 @@ export const QUERIES = {
   },
   issueLooms: {
     env: 'TWG_QUERY_ISSUE_LOOMS',
-    cypher: 'MATCH (i:JiraWorkItem {ari: $issueAri})-[:jira_work_item_links_loom_video]->(v:LoomVideo) RETURN v',
+    cypher: 'MATCH (i:JiraWorkItem {ari: $issueAri})-[:content_entity_links_entity]->(v:LoomVideo) RETURN v',
     params: [{ name: 'issueAri', type: 'ARI', required: true }],
   },
   userEvents: {
