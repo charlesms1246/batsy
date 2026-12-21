@@ -97,11 +97,18 @@ const DEAL_TYPES = ['ExternalDeal', 'AtlassianUser'];
 // One page per call. cursor: null at the start, otherwise the previous nextCursor.
 // Orgs are scanned first and rows carry accountType/isCustomer; deal pages follow and
 // carry accountType null (merge by domain). cursor.names maps account name -> domain.
-export async function readIndexPage({ cursor } = {}, deps = {}) {
+// Incremental (X7): pass `since` (ISO time of the last refresh) to read only objects
+// changed after it, and `knownNames` (name -> domain from the index) so deals of
+// unchanged accounts still resolve.
+export async function readIndexPage({ cursor, since, knownNames } = {}, deps = {}) {
   const t0 = Date.now();
-  const c = cursor ?? { phase: 'orgs', after: null, names: {}, ownerPath: null };
+  const sinceMs = since ? Date.parse(since) : null;
+  const incremental = Number.isFinite(sinceMs);
+  const qn = (base) => (incremental ? `${base}Since` : base);
+  const params = incremental ? { since: sinceMs } : undefined;
+  const c = cursor ?? { phase: 'orgs', after: null, names: { ...knownNames }, ownerPath: null };
   if (c.phase === 'orgs') {
-    const page = await runPage('orgs', ORG_TYPES, { after: c.after, ...deps });
+    const page = await runPage(qn('orgs'), ORG_TYPES, { after: c.after, params, ...deps });
     if (page.error) return { rows: [], nextCursor: null, done: true, error: page.error, ms: Date.now() - t0 };
     const rows = [];
     const names = { ...c.names };
@@ -117,12 +124,12 @@ export async function readIndexPage({ cursor } = {}, deps = {}) {
   let ownerPath = c.ownerPath;
   let page;
   if (ownerPath !== 'owners-property') {
-    page = await runPage('dealsWithOwners', DEAL_TYPES, { after: c.after, ...deps });
+    page = await runPage(qn('dealsWithOwners'), DEAL_TYPES, { after: c.after, params, ...deps });
     if (!page.error) ownerPath = 'owns-deals';
   }
   if (!page || page.error) {
     if (page?.error) console.log('[graph] owns-deals path failed, using deals only:', page.error);
-    page = await runPage('deals', DEAL_TYPES, { after: c.after, ...deps });
+    page = await runPage(qn('deals'), DEAL_TYPES, { after: c.after, params, ...deps });
     ownerPath = 'owners-property';
   }
   if (page.error) return { rows: [], nextCursor: null, done: true, error: page.error, ms: Date.now() - t0 };
