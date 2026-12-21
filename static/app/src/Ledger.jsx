@@ -4,13 +4,17 @@ import { Btn, Freshness, Msg, Progress, Spin, useFreshIndex, useLoad } from './u
 
 export default function Ledger() {
   const idx = useFreshIndex({ recompute: true });
+  const [tab, setTab] = useState('ledger');
   return (
     <div className="page">
       <div className="row"><h1 className="grow">Partner ledger</h1><Btn onClick={idx.refresh} disabled={idx.progress != null}>Refresh now</Btn></div>
       <Freshness status={idx.status} />
       {idx.progress != null && <div className="gap"><div className="small sub">Refreshing the CRM index…</div><Progress value={idx.progress} /></div>}
       <Msg tone="bad">{idx.error}</Msg>
-      {idx.ready && <Body stamp={idx.status} />}
+      {idx.ready && <>
+        <div className="tabs" role="tablist">{[['ledger', 'Ledger'], ['score', 'Scorecard']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {tab === 'ledger' ? <Body stamp={idx.status} /> : <Scorecard stamp={idx.status} />}
+      </>}
     </div>
   );
 }
@@ -64,5 +68,19 @@ function Body({ stamp }) {
       Replay of {cur}: <strong>{replay.differences ?? replay.differenceCount ?? 0} difference{(replay.differences ?? replay.differenceCount) === 1 ? '' : 's'}</strong>.
     </Msg>}
     <Msg tone="bad">{err}</Msg>
+  </>;
+}
+
+const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+function Scorecard({ stamp }) {
+  const { data, error, loading } = useLoad(() => call('ledger.scorecard'), [stamp?.refreshedAt]);
+  if (loading && !data) return <Spin />;
+  if (error) return <Msg tone="bad">{error}</Msg>;
+  const rows = data?.partners || [];
+  return <>
+    <table><thead><tr><th>Partner</th><th className="num">Registered</th><th className="num">Accepted</th><th className="num">Rejected</th><th className="num">Won</th><th className="num">Win rate</th><th className="num">Sourced</th><th className="num">Influenced</th><th className="num">Avg cycle (days)</th></tr></thead>
+      <tbody>{rows.map((p) => <tr key={p.partnerId}><td>{p.name}</td><td className="num">{p.registrations}</td><td className="num">{p.accepted}</td><td className="num">{p.rejected}</td><td className="num">{p.won}</td><td className="num">{pct(p.winRate)}</td><td className="num">{money(p.sourced)}</td><td className="num">{money(p.influenced)}</td><td className="num">{p.avgCycleDays ?? '—'}</td></tr>)}
+        {!rows.length && <tr><td colSpan="9" className="sub">No partner activity yet.</td></tr>}</tbody></table>
+    <Freshness status={stamp} />
   </>;
 }
