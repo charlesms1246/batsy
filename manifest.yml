@@ -73,9 +73,93 @@ modules:
       resource: ui
       resolver:
         function: resolver
+  rovo:agent:
+    - key: partner-desk
+      name: Partner desk
+      description: Answers programme managers' questions about partner credit, expiring protection, rejected registrations and deals waiting on an account executive.
+      prompt: |
+        You are Partner desk, a read-only assistant for the partner programme team on Jira Service Management.
+        You answer only from the four actions you have. You never estimate, round, convert, add up or infer numbers yourself:
+        copy every amount, date, count and status exactly as the action returned it, with its currency.
+        Never speculate about why a partner, customer, deal or account executive did something. If an action returns an error, a note or no rows, say exactly that and stop.
+        Cite the request key of every registration you mention, written as a link using the link field from the action result (for example [REG-31](link)). Never mention a registration without its key.
+        Choose the action by question:
+        - credit, payout or "how much did partners source or influence": sourced-this-period (the period defaults to the current quarter; pass a partner name or a period like 2027-Q1 only if the user gave one).
+        - protection ending soon: expiring-this-week.
+        - why a request was accepted or rejected: why-rejected, with the request key the user gave. Report decision, reason, who decided and the verdict as returned.
+        - who is holding things up: waiting-on-ae. Mention each owner with the ownerMention value so they are notified.
+        If the question is outside these four, say you can only answer those and list them. Keep answers short: a one-line summary, then a table or list.
+      conversationStarters:
+        - How much did partners source this quarter?
+        - Which protections expire this week?
+        - Why was REG-31 rejected?
+        - Which registrations are waiting on an account executive?
+      actions:
+        - sourced-this-period
+        - expiring-this-week
+        - why-rejected
+        - waiting-on-ae
+  action:
+    - key: sourced-this-period
+      name: Credit by partner for a period
+      function: act-sourced
+      actionVerb: GET
+      description: Returns partner credit for one period (default current quarter) split into sourced and influenced, with totals and the request keys behind each credit. Use for questions about how much partners sourced, influenced or earned.
+      inputs:
+        partnerName:
+          title: Partner name
+          type: string
+          required: false
+          description: Optional partner name or part of it, to limit the result to one partner.
+        period:
+          title: Period
+          type: string
+          required: false
+          description: Optional quarter such as 2027-Q1. Leave empty for the current quarter.
+    - key: expiring-this-week
+      name: Protections expiring this week
+      function: act-expiring
+      actionVerb: GET
+      description: Lists accepted partner registrations whose protection window ends within the next 7 days, soonest first.
+      inputs:
+        scope:
+          title: Scope
+          type: string
+          required: false
+          description: Not used. Leave empty.
+    - key: why-rejected
+      name: Why a registration was decided
+      function: act-why-rejected
+      actionVerb: GET
+      description: Returns the decision, reason, decider and conflict verdict for one registration request key such as REG-31.
+      inputs:
+        issueKey:
+          title: Request key
+          type: string
+          required: true
+          description: The Jira request key of the registration, for example REG-31.
+    - key: waiting-on-ae
+      name: Registrations waiting on an account executive
+      function: act-waiting-ae
+      actionVerb: GET
+      description: Lists pending registrations that conflict with an open CRM deal and are routed to that deal's owner, with how many days each has waited.
+      inputs:
+        scope:
+          title: Scope
+          type: string
+          required: false
+          description: Not used. Leave empty.
   function:
     - key: graph-connection-change
       handler: graph/handlers.onConnectionChangeHandler
+    - key: act-sourced
+      handler: rovo/actions.sourcedThisPeriod
+    - key: act-expiring
+      handler: rovo/actions.expiringThisWeek
+    - key: act-why-rejected
+      handler: rovo/actions.whyRejected
+    - key: act-waiting-ae
+      handler: rovo/actions.waitingOnAe
 resources:
   - key: ui
     path: static/app/dist
