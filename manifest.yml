@@ -1,6 +1,46 @@
 app:
+  id: ari:cloud:ecosystem::app/f0e85eb5-2857-49c8-8e5d-d84723de5edc
   runtime:
     name: nodejs24.x
     architecture: arm64
-  id: ari:cloud:ecosystem::app/f0e85eb5-2857-49c8-8e5d-d84723de5edc
-modules: {}
+modules:
+  jiraServiceManagement:portalRequestCreatePropertyPanel:
+    - key: portal-create
+      resource: ui
+      resolver:
+        function: resolver
+      unlicensedAccess:
+        - unlicensed
+        - customer
+        - anonymous
+  jiraServiceManagement:portalRequestDetailPanel:
+    - key: portal-detail
+      title: Partner registration
+      resource: ui
+      resolver:
+        function: resolver
+      unlicensedAccess:
+        - unlicensed
+        - customer
+  jira:issuePanel:
+    - key: issue-check
+      title: Registration check
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: ui
+      resolver:
+        function: resolver
+  jira:projectPage:
+    - key: ledger-page
+      title: Partner ledger
+      resource: ui
+      resolver:
+        function: resolver
+  jira:adminPage:
+    - key: admin-programme
+      title: Programme
+      resource: ui
+      resolver:
+        function: resolver
+resources:
+  - key: ui
+    path: static/app/dist
