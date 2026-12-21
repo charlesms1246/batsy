@@ -1,0 +1,5 @@
+app:
+  runtime:
+    name: nodejs24.x
+    architecture: arm64
+modules: {}
