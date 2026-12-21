@@ -34,7 +34,7 @@ const h = {
   'issue.extend': async () => ({ ok: true, protectedUntil: new Date(now + 120 * 864e5).toISOString() }),
   'admin.mdf.list': () => ({ claims: [{ claimKey: 'MDF-3', partnerName: 'Northwind Partners', activity: 'Webinar', amount: 1500, currency: 'USD', proofText: 'Invoice 221', status: 'pending' }], budgets: [{ partnerName: 'Northwind Partners', period: '2027-Q1', budget: 10000, approved: 0 }] }),
   'admin.mdf.decide': () => ({ ok: true }), 'admin.mdf.budget': () => ({ ok: true }), 'admin.overlaps.upload': () => ({ ok: true }),
-  'portal.detail': () => ({ mdf: { budget: 10000, period: '2027-Q1', claims: [{ claimKey: 'MDF-3', activity: 'Webinar', amount: 1500, currency: 'USD', status: 'pending' }] }, status: 'ACCEPTED_SOURCED', reason: 'Accepted as sourced: no conflicting deal in the CRM.', protectedUntil: new Date(now + 62 * 864e5).toISOString(), creditLines: [{ id: 1, period: '2027-Q1', kind: 'Sourced', amount: 4200, currency: 'USD' }] }),
+  'portal.detail': () => ({ mdf: { budget: 10000, period: '2027-Q1', claims: [{ claimKey: 'MDF-3', activity: 'Webinar', amount: 1500, currency: 'USD', status: 'pending' }] }, status: 'Accepted and protected', reason: 'Accepted: you are registered as the sourcing partner.', decision: 'sourced', daysLeft: 62, protectedUntil: new Date(now + 62 * 864e5).toISOString(), creditLines: [{ id: 1, period: '2027-Q1', kind: 'Sourced', amount: 4200, currency: 'USD' }] }),
   'index.status': status,
   'index.refreshPage': async ({ cursor }) => { await sleep(500); const p = ++page; if (p >= 2) { page = 0; refreshed = Date.now(); } return { cursor: p, done: p >= 2, processed: p * 20, total: 40 }; },
   'ledger.recompute': async () => { await sleep(300); return { ok: true }; },

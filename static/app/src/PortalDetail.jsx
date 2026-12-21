@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { call, fmtDate, money } from './api.js';
 import { Btn, Field, Lozenge, Msg, Spin, useLoad } from './ui.jsx';
 
-const TONE = { ACCEPTED: 'ok', ACCEPTED_SOURCED: 'ok', ACCEPTED_INFLUENCED: 'ok', PENDING: 'info', REJECTED: 'bad' };
+const TONE = { 'Accepted and protected': 'ok', 'Under review': 'info', 'Not accepted': 'bad', 'Closed as duplicate': 'bad' };
 const MDF_TONE = { approved: 'ok', rejected: 'bad', pending: 'warn' };
 const daysLeft = (until) => Math.max(0, Math.ceil((new Date(until) - Date.now()) / 864e5));
 
@@ -13,13 +13,13 @@ export default function PortalDetail({ ctx }) {
   if (error) return <div className="wrap"><Msg tone="bad">{error}</Msg></div>;
   const d = data || {};
   const lines = d.creditLines || [];
-  const left = d.protectedUntil ? daysLeft(d.protectedUntil) : d.protection?.daysLeft;
+  const left = d.daysLeft ?? (d.protectedUntil ? daysLeft(d.protectedUntil) : null);
   return (
     <div className="wrap">
-      <div className="row"><h3>Registration status</h3><Lozenge tone={TONE[d.status] || ''}>{String(d.status || 'Pending').replaceAll('_', ' ')}</Lozenge></div>
+      <div className="row"><h3>Registration status</h3><Lozenge tone={TONE[d.status] || ''}>{d.status || 'Received'}</Lozenge></div>
       {d.reason && <p>{d.reason}</p>}
-      {left != null && (d.protectedUntil || d.protection?.until) && (
-        <Msg tone="ok"><strong>Protected for {left} more day{left === 1 ? '' : 's'}</strong>, until {fmtDate(d.protectedUntil || d.protection.until).split(',')[0]}.</Msg>
+      {left != null && d.protectedUntil && (
+        <Msg tone="ok"><strong>Protected for {left} more day{left === 1 ? '' : 's'}</strong>, until {fmtDate(d.protectedUntil).split(',')[0]}.</Msg>
       )}
       {lines.length > 0 && <>
         <h3 className="gap">Your credit</h3>
