@@ -16,10 +16,16 @@ permissions:
     - read:graph:message:external
     - read:graph:conversation:external
     - read:graph:document:external
+    - read:graph:video:external
+    - read:graph:work-item:external
+    - read:graph:calendar-event:external
+    - read:graph:video:loom
+    - read:graph:position:external
+    - read:graph:worker:external
 modules:
   graph:connector:
     - key: partner-ledger-crm-feed
-      name: Partner Ledger CRM feed
+      name: Batsy CRM feed
       capabilities:
         replicatesPermissions: false
         syncFidelity: upsert

@@ -7,6 +7,11 @@ const FRAGMENTS = {
   ExternalMessage: 'id externalId description url createdAt',
   ExternalDocument: 'id externalId displayName title url lastUpdatedAt content { text }',
   AtlassianUser: 'id',
+  ExternalVideo: 'id displayName url durationInSeconds',
+  ExternalWorkItem: 'id displayName description status',
+  ExternalCalendarEvent: 'id startedAt attendees { user { ... on AtlassianUser { email } } }',
+  LoomVideo: 'id name url',
+  ExternalWorker: 'id displayName workerUser { ... on AtlassianUser { accountId name } }',
 };
 
 const selection = (types) => types.map((t) => `... on ${t} { ${FRAGMENTS[t]} }`).join('\n');

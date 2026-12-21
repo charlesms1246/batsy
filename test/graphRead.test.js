@@ -22,7 +22,7 @@ test('mapDeal reads stage, close state, owner and partner', () => {
     { externalId: 'DL-1', accountName: 'Globex', stage: 'Closed Won', status: 'WON', isClosed: true, dealClosedAt: '2026-07-01T00:00:00Z', description: 'x partner:partner-a', lastUpdatedAt: '2026-07-01T00:00:00Z' },
     { id: 'ari:cloud:identity::user/712020:abc' },
   );
-  assert.deepEqual(d, { dealId: 'DL-1', name: null, url: null, accountName: 'Globex', stage: 'Closed Won', isClosed: true, isWon: true, closedAt: '2026-07-01T00:00:00Z', amount: null, currency: null, ownerAccountIds: ['712020:abc'], partnerId: 'partner-a', lastUpdatedAt: '2026-07-01T00:00:00Z' });
+  assert.deepEqual(d, { dealId: 'DL-1', graphId: null, name: null, url: null, accountName: 'Globex', stage: 'Closed Won', isClosed: true, isWon: true, closedAt: '2026-07-01T00:00:00Z', amount: null, currency: null, ownerAccountIds: ['712020:abc'], partnerId: 'partner-a', lastUpdatedAt: '2026-07-01T00:00:00Z' });
 });
 
 test('mapDeal infers closed and lost from stage and status when isClosed is absent', () => {

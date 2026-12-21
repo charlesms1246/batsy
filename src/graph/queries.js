@@ -36,6 +36,31 @@ export const QUERIES = {
     cypher: 'MATCH (m:ExternalMessage)-[:external_message_mentions_jira_work_item]->(i:JiraWorkItem {ari: $issueAri}) RETURN m',
     params: [{ name: 'issueAri', type: 'ARI', required: true }],
   },
+  dealVideos: {
+    env: 'TWG_QUERY_DEAL_VIDEOS',
+    cypher: 'MATCH (v:ExternalVideo)-[:external_video_links_external_deal]->(d:ExternalDeal {ari: $dealAri}) RETURN v',
+    params: [{ name: 'dealAri', type: 'ARI', required: true }],
+  },
+  managers: {
+    env: 'TWG_QUERY_MANAGERS',
+    cypher: 'MATCH (u:AtlassianUser {ari: $userAri})-[:atlassian_user_is_external_worker]->(w:ExternalWorker)-[:external_worker_has_external_position]->(p:ExternalPosition)<-[:external_position_manages_external_position]-(mp:ExternalPosition)<-[:external_worker_has_external_position]-(m:ExternalWorker) RETURN m',
+    params: [{ name: 'userAri', type: 'ARI', required: true }],
+  },
+  workItems: {
+    env: 'TWG_QUERY_WORK_ITEMS',
+    cypher: 'MATCH (w:ExternalWorkItem) RETURN w',
+    params: [],
+  },
+  issueLooms: {
+    env: 'TWG_QUERY_ISSUE_LOOMS',
+    cypher: 'MATCH (i:JiraWorkItem {ari: $issueAri})-[:jira_work_item_links_loom_video]->(v:LoomVideo) RETURN v',
+    params: [{ name: 'issueAri', type: 'ARI', required: true }],
+  },
+  userEvents: {
+    env: 'TWG_QUERY_USER_EVENTS',
+    cypher: 'MATCH (u:AtlassianUser {ari: $userAri})-[:atlassian_user_attended_calendar_events]->(e:ExternalCalendarEvent) RETURN e',
+    params: [{ name: 'userAri', type: 'ARI', required: true }],
+  },
   documents: {
     env: 'TWG_QUERY_DOCUMENTS',
     cypher: 'MATCH (d:ExternalDocument) RETURN d',
@@ -46,3 +71,5 @@ export const QUERIES = {
 export const queryKey = (name, env = process.env) => env[QUERIES[name].env] || null;
 
 export const issueAri = (cloudId, issueId) => `ari:cloud:jira:${cloudId}:issue/${issueId}`;
+
+export const userAri = (accountId) => `ari:cloud:identity::user/${accountId}`;
