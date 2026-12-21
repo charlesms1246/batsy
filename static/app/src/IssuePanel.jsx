@@ -36,6 +36,7 @@ function Check({ issueKey, stamp }) {
   if (loading && !d) return <div className="gap"><Spin /></div>;
   if (error) return <Msg tone="bad">{error}</Msg>;
   if (!d) return null;
+  if (d.isRegistration === false) return <div className="sub gap">Not a partner registration.</div>;
 
   const decide = async (decision) => {
     setBusy(decision); setResult(null);
@@ -45,16 +46,19 @@ function Check({ issueKey, stamp }) {
       setReason(''); reload();
     } catch (e) { setResult({ tone: 'bad', text: e.message }); } finally { setBusy(''); }
   };
-  const decided = d.decision && d.decision !== 'PENDING';
+  const decided = d.decision && d.status !== 'pending';
+  const rd = d.read;
   const deals = d.openDeals || [];
   const others = d.otherRegistrations || d.others || [];
   const teams = d.teams || [];
 
   return <>
+    {rd && <div className={`stamp ${rd.live ? '' : 'stale'}`}>Read: {rd.source}{rd.indexAgeMinutes != null ? ` · index ${rd.indexAgeMinutes} min old` : ''}</div>}
+    {rd && !rd.live && <Msg tone="warn">Live graph read unavailable, showing the CRM index snapshot.{rd.errors?.length ? ` (${rd.errors.join('; ')})` : ''}</Msg>}
     {d.diff && <Msg tone={d.diff.changed ? 'warn' : 'ok'}>{d.diff.text || (d.diff.changed ? 'The graph differs from what the partner saw.' : 'Live read matches what the partner saw.')}</Msg>}
     {decided && <Msg tone="info">Decided: <strong>{String(d.decision).replaceAll('_', ' ')}</strong>{d.decisionReason ? ` — ${d.decisionReason}` : ''}</Msg>}
     <Section title="Account">
-      {d.account ? <div><strong>{d.account.name}</strong> <span className="sub">{d.account.domain}</span></div>
+      {d.account?.name ? <div><strong>{d.account.name}</strong> <span className="sub">{d.account.domain}</span>{d.account.isCustomer && <> <Lozenge tone="info">customer</Lozenge></>}</div>
         : <div className="sub">No account for this domain in the CRM.</div>}
     </Section>
     <Section title={`Open deals (${deals.length})`}>
@@ -74,21 +78,23 @@ function Check({ issueKey, stamp }) {
       {d.overlaps?.map((o, i) => <div key={i} className="small gap">Account list of <strong>{o.partnerName}</strong> contains this domain: <Lozenge>{o.status}</Lozenge></div>)}
     </Section>}
     <Section title="Agreement">
-      {d.agreement ? <div>Agreement on file{d.agreement.signedAt ? `, signed ${d.agreement.signedAt}` : ''}{d.agreement.label ? ` (${d.agreement.label})` : ''}.</div> : <div className="sub">No agreement on file.</div>}
+      {d.agreement ? <div>{d.agreement.url ? <a href={d.agreement.url} target="_blank" rel="noreferrer">Agreement on file</a> : 'Agreement on file'}{d.agreement.signedAt ? `, signed ${String(d.agreement.signedAt).slice(0, 10)}` : ''}{d.agreement.label ? ` (${d.agreement.label})` : ''}.</div> : <div className="sub">No agreement on file.</div>}
     </Section>
-    <Extend issueKey={issueKey} protectedUntil={d.protectedUntil} onDone={reload} />
+    <Evidence ev={d.evidence} />
+    {d.status === 'accepted' && d.protectedUntil && <Extend issueKey={issueKey} protectedUntil={d.protectedUntil} extended={d.extended} onDone={reload} />}
     <Audit audit={d.audit} />
-    <Section title="Decision">
+    {d.status === 'pending' && <Section title="Decision">
       <Field label="Reason (required, shown to the partner)" id="rs"><textarea id="rs" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <div className="row gap">
         {DECISIONS.map(([k, label, kind]) => <Btn key={k} kind={kind} disabled={!reason.trim() || !!busy} onClick={() => decide(k)}>{busy === k ? 'Saving…' : label}</Btn>)}
       </div>
       <Msg tone={result?.tone}>{result?.text}</Msg>
-    </Section>
+    </Section>}
+    {d.status !== 'pending' && <Msg tone={result?.tone}>{result?.text}</Msg>}
   </>;
 }
 
-function Extend({ issueKey, protectedUntil, onDone }) {
+function Extend({ issueKey, protectedUntil, extended, onDone }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [res, setRes] = useState(null);
@@ -101,9 +107,9 @@ function Extend({ issueKey, protectedUntil, onDone }) {
     } catch (e) { setRes({ tone: 'bad', text: e.message }); }
   };
   return <Section title="Protection window">
-    <div>Protected until <strong>{String(protectedUntil).slice(0, 10)}</strong>.</div>
+    <div>Protected until <strong>{String(protectedUntil).slice(0, 10)}</strong>{extended ? ' (already extended)' : ''}.</div>
     <Msg tone={res?.tone}>{res?.text}</Msg>
-    {open ? <>
+    {extended ? null : open ? <>
       <Field label="Reason for extending (required)" id="ex"><textarea id="ex" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <div className="row gap"><Btn kind="primary" disabled={!reason.trim()} onClick={go}>Approve extension</Btn><Btn onClick={() => setOpen(false)}>Cancel</Btn></div>
     </> : <div className="gap"><Btn onClick={() => setOpen(true)}>Approve extension…</Btn></div>}
@@ -116,6 +122,21 @@ function Audit({ audit }) {
   return <div className="gap">
     <Btn small onClick={() => setOpen(!open)}>{open ? 'Hide audit' : `View audit (${audit.length})`}</Btn>
     {open && <table className="gap"><thead><tr><th>When</th><th>Event</th><th>Decision</th><th>By</th><th className="num">Index age</th></tr></thead>
-      <tbody>{audit.map((a, i) => <tr key={i}><td>{fmtDate(a.at)}</td><td>{a.event}</td><td>{a.decision || '—'}</td><td>{a.actor}</td><td className="num">{a.indexAgeMinutes != null ? `${a.indexAgeMinutes} min` : ''}</td></tr>)}</tbody></table>}
+      <tbody>{audit.map((a, i) => <tr key={i}><td>{fmtDate(a.at)}</td><td>{a.event}</td><td>{a.decision || a.verdict || '—'}</td><td>{a.actor}</td><td className="num">{a.indexAgeMinutes != null ? `${a.indexAgeMinutes} min` : ''}</td></tr>)}</tbody></table>}
   </div>;
+}
+
+const NA = <span className="sub">not available on this site</span>;
+function Evidence({ ev }) {
+  if (!ev) return null;
+  const calls = ev.calls?.available ? ev.calls.calls?.length ?? 0 : null;
+  const looms = ev.looms?.available ? ev.looms.videos?.length ?? 0 : null;
+  const rows = [
+    ['Sales calls on the deal', calls == null ? NA : calls],
+    ['Meeting recordings on this request', looms == null ? NA : looms],
+    ['Support tickets for the account', ev.tickets?.available ? `${ev.tickets.count}${ev.tickets.truncated ? '+' : ''}` : NA],
+    ["Owner's manager", ev.manager?.available ? ev.manager.manager?.name ?? ev.manager.manager?.displayName ?? '—' : NA],
+    ['Partner and customer met in the window', ev.calendar?.available ? (ev.calendar.influenced ? 'yes' : 'no') : NA],
+  ];
+  return <Section title="Evidence"><table><tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="right">{v}</td></tr>)}</tbody></table></Section>;
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { call } from './api.js';
 import { Btn, Field, Lozenge, Msg, Spin, useLoad } from './ui.jsx';
 
-const TABS = [['rules', 'Rules'], ['partners', 'Partners'], ['sources', 'Sources & demo'], ['health', 'Graph status'], ['mdf', 'MDF'], ['overlaps', 'Account lists'], ['verdicts', 'Verdicts'], ['partnerView', 'What partners can see']];
+const TABS = [['rules', 'Rules'], ['partners', 'Partners'], ['sources', 'Setup & demo'], ['push', 'CRM push'], ['bench', 'Benchmark'], ['health', 'Graph status'], ['mdf', 'MDF'], ['overlaps', 'Account lists'], ['verdicts', 'Verdicts'], ['partnerView', 'What partners can see']];
 
 export default function Admin() {
   const [tab, setTab] = useState('rules');
@@ -10,7 +10,7 @@ export default function Admin() {
     <div className="page">
       <h1>Programme</h1>
       <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === 'rules' && <Rules />}{tab === 'partners' && <Partners />}{tab === 'sources' && <Sources />}
+      {tab === 'rules' && <Rules />}{tab === 'partners' && <Partners />}{tab === 'sources' && <Sources />}{tab === 'push' && <Push />}{tab === 'bench' && <Bench />}
       {tab === 'mdf' && <Mdf />}{tab === 'overlaps' && <Overlaps />}{tab === 'health' && <Health />}{tab === 'verdicts' && <Verdicts />}{tab === 'partnerView' && <PartnerView />}
     </div>
   );
@@ -44,25 +44,32 @@ function Rules() {
     <label style={{ display: 'flex', gap: 8, alignItems: 'center', textTransform: 'none', fontSize: 14, color: 'var(--text)' }}>
       <input type="checkbox" checked={!!r.autoAccept} onChange={(e) => set('autoAccept', e.target.checked)} /> Auto-accept registrations with no conflict
     </label>
-    <Saver onSave={() => call('admin.saveRules', r)} />
+    <Saver onSave={() => call('admin.saveRules', { rules: r })} />
   </div>;
 }
 
 function Partners() {
   const { data, error, loading } = useLoad(() => call('admin.partners.list'));
   const [rows, setRows] = useState(null);
-  useEffect(() => { if (data) setRows(data.partners || data); }, [data]);
+  useEffect(() => { if (data) setRows(data.partners || []); }, [data]);
   if (loading) return <Spin />;
   if (error) return <Msg tone="bad">{error}</Msg>;
   if (!rows) return null;
+  const orgs = data.organizations || [];
   const upd = (i, k, v) => setRows((p) => p.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   return <div>
-    <p className="sub">One JSM organisation per partner. Customers in an organisation register as that partner.</p>
-    <table><thead><tr><th>Partner id</th><th>Name</th><th>JSM organisation id</th><th>Agreement label</th><th /></tr></thead>
-      <tbody>{rows.map((p, i) => <tr key={i}>
-        {['id', 'name', 'orgId', 'agreementLabel'].map((k) => <td key={k}><input aria-label={k} value={p[k] ?? ''} onChange={(e) => upd(i, k, e.target.value)} /></td>)}
+    <p className="sub">One JSM organisation per partner. Customers in the organisation register as that partner. Leave the organisation empty and one is created when you save.</p>
+    <table><thead><tr><th>Name</th><th>JSM organisation</th><th>Domain</th><th /></tr></thead>
+      <tbody>{rows.map((p, i) => <tr key={p.id || i}>
+        <td><input aria-label="Name" value={p.name ?? ''} onChange={(e) => upd(i, 'name', e.target.value)} />{p.agreementLabel && <div className="small sub">Agreement label: {p.agreementLabel}</div>}</td>
+        <td><select aria-label="Organisation" value={p.orgId ?? ''} onChange={(e) => upd(i, 'orgId', e.target.value)}>
+          <option value="">Create a new organisation</option>
+          {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          {p.orgId && !orgs.some((o) => String(o.id) === String(p.orgId)) && <option value={p.orgId}>{p.orgName || p.orgId}</option>}
+        </select></td>
+        <td><input aria-label="Domain" value={p.domain ?? ''} placeholder="partner.com" onChange={(e) => upd(i, 'domain', e.target.value)} /></td>
         <td><Btn small onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</Btn></td></tr>)}</tbody></table>
-    <div className="gap"><Btn onClick={() => setRows([...rows, { id: '', name: '', orgId: '', agreementLabel: '' }])}>Add partner</Btn></div>
+    <div className="gap"><Btn onClick={() => setRows([...rows, { name: '', orgId: '', domain: '' }])}>Add partner</Btn></div>
     <Saver onSave={() => call('admin.partners.save', { partners: rows })} />
   </div>;
 }
@@ -74,18 +81,24 @@ function Sources() {
   const [busy, setBusy] = useState('');
   const act = (name, fn, payload) => async () => {
     setBusy(name); setOut(null);
-    try { const r = await call(fn, payload); setOut({ tone: 'ok', text: r?.message || 'Done.' }); conn.reload(); } catch (e) { setOut({ tone: 'bad', text: e.message }); } finally { setBusy(''); }
+    try {
+      const r = await call(fn, payload);
+      setOut({ tone: r?.ok === false ? 'warn' : 'ok', text: r?.message || 'Done.' }); conn.reload();
+    } catch (e) { setOut({ tone: 'bad', text: e.message }); } finally { setBusy(''); }
   };
   const c = conn.data;
-  return <div style={{ maxWidth: 640 }}>
-    <h2 style={{ marginTop: 0 }}>Salesforce connector</h2>
+  return <div style={{ maxWidth: 680 }}>
+    <h2 style={{ marginTop: 0 }}>1. Set up the portal</h2>
+    <p className="sub">Finds or creates the "Register a deal" request type and wires the registration panel into it. Safe to run again.</p>
+    <Btn onClick={act('setup', 'admin.setup')} disabled={!!busy}>{busy === 'setup' ? 'Setting up…' : 'Set up the request type'}</Btn>
+    <h2>2. CRM connector</h2>
     {conn.loading && <Spin />}<Msg tone="bad">{conn.error}</Msg>
     {c && (c.connected
-      ? <Msg tone={c.dealsReadable ? 'ok' : 'warn'}>Connected. {c.dealsReadable ? 'Deals are readable from the Teamwork Graph.' : 'No deals are readable yet.'}</Msg>
-      : <Msg tone="warn"><strong>Not connected.</strong> In Atlassian Administration open Connected apps, choose Salesforce and select Connect. No credentials are stored by this app.</Msg>)}
-    {c?.salesforceModeBanner && <Msg tone="warn">{typeof c.salesforceModeBanner === 'string' ? c.salesforceModeBanner : 'Switch the Salesforce connector to "Index in Teamwork Graph".'}</Msg>}
-    <h2>Demo data</h2>
-    <p className="sub">Seeds 25 accounts, 40 deals, two partner organisations, an earlier registration, five Teams-shaped messages and two agreements. Safe to click twice.</p>
+      ? <Msg tone={c.dealsReadable ? 'ok' : 'warn'}>{c.connectorName || 'Connector'} is connected. {c.dealsReadable ? 'Deals are readable from the Teamwork Graph.' : `No deals are readable yet.${c.readError ? ` (${c.readError})` : ''}`}</Msg>
+      : <Msg tone="warn"><strong>{c.connectorName || 'The connector'} is not connected.</strong> {c.connectInstruction}</Msg>)}
+    {c?.salesforceModeBanner && <Msg tone="warn">{c.salesforceModeBanner}</Msg>}
+    <h2>3. Demo data</h2>
+    <p className="sub">Seeds accounts, deals, two partner organisations, an earlier registration, Teams-shaped messages and agreements. Safe to click twice.</p>
     <Btn onClick={act('demo', 'admin.loadDemo')} disabled={!!busy}>{busy === 'demo' ? 'Loading…' : 'Load demo sources'}</Btn>
     <h2>Simulate CRM close</h2>
     <div className="row"><input style={{ width: 220 }} aria-label="Deal id" placeholder="Deal id" value={deal} onChange={(e) => setDeal(e.target.value)} />
@@ -95,12 +108,76 @@ function Sources() {
   </div>;
 }
 
+function Push() {
+  const { data, error, loading, reload } = useLoad(() => call('admin.push'));
+  const [show, setShow] = useState(false);
+  const [csv, setCsv] = useState('');
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState('');
+  if (loading && !data) return <Spin />;
+  if (error) return <Msg tone="bad">{error}</Msg>;
+  const rotate = async () => { setBusy('rot'); try { await call('admin.push.rotate'); await reload(); } catch (e) { setRes({ tone: 'bad', text: e.message }); } finally { setBusy(''); } };
+  const upload = async () => {
+    setBusy('csv'); setRes(null);
+    try { const r = await call('admin.importCsv', { csv }); setRes({ tone: r.ok === false ? 'warn' : 'ok', text: r.message }); } catch (e) { setRes({ tone: 'bad', text: e.message }); } finally { setBusy(''); }
+  };
+  const secret = show ? data.secret : '•'.repeat(24);
+  const curl = `curl -X POST '${data.url}' \\\n  -H '${data.header}: ${show ? data.secret : '<secret>'}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"dealId":"OPP-1","name":"Acme renewal","domain":"acme.com","stage":"Closed Won","amount":48000,"currency":"USD","closedAt":"2027-02-10"}'`;
+  return <div style={{ maxWidth: 760 }}>
+    <p className="sub">Any CRM can push deal changes here. Requests need the secret in the header.</p>
+    <Field label="Endpoint URL" id="pu"><input id="pu" readOnly value={data.url || 'Not available until the app is deployed'} onFocus={(e) => e.target.select()} /></Field>
+    <Field label={`Secret (header ${data.header})`} id="ps"><div className="row"><input id="ps" readOnly className="grow" style={{ fontFamily: 'monospace' }} value={secret} onFocus={(e) => e.target.select()} />
+      <Btn onClick={() => setShow(!show)}>{show ? 'Hide' : 'Reveal'}</Btn><Btn onClick={rotate} disabled={!!busy}>Rotate</Btn></div></Field>
+    <div className="small sub gap">Accepts: {(data.formats || []).join(' · ')}</div>
+    <h3 className="gap">Example</h3>
+    <pre className="card small" style={{ overflow: 'auto', whiteSpace: 'pre-wrap' }}>{curl}</pre>
+    <h2>Import a HubSpot deal export (CSV)</h2>
+    <Field label="CSV file" id="pc"><input id="pc" type="file" accept=".csv,text/csv" onChange={async (e) => setCsv(e.target.files[0] ? await e.target.files[0].text() : '')} /></Field>
+    <div className="gap"><Btn kind="primary" disabled={!csv || !!busy} onClick={upload}>{busy === 'csv' ? 'Importing…' : 'Import deals'}</Btn></div>
+    <Msg tone={res?.tone}>{res?.text}</Msg>
+  </div>;
+}
+
+function Bench() {
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [count, setCount] = useState(1000);
+  const run = async (action) => {
+    setBusy(action); setMsg(null);
+    try {
+      const r = await call('admin.benchmark', { action, count: Number(count) });
+      if (r.ok === false) setMsg({ tone: 'warn', text: r.message });
+      else { if (r.message) setMsg({ tone: 'ok', text: r.message }); setSt((p) => ({ ...p, ...(action === 'time' ? { last: r } : r) })); }
+    } catch (e) { setMsg({ tone: 'bad', text: e.message }); } finally { setBusy(''); }
+  };
+  useEffect(() => { run('status'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const l = st?.last;
+  return <div style={{ maxWidth: 640 }}>
+    <p className="sub">Loads synthetic deals into the graph and times the paged refresh, to show it stays inside the resolver limit at scale.</p>
+    <Field label="Deals" id="bc"><input id="bc" type="number" min="1" max="5000" style={{ width: 140 }} value={count} onChange={(e) => setCount(e.target.value)} /></Field>
+    <div className="row gap">
+      <Btn onClick={() => run('load')} disabled={!!busy}>{busy === 'load' ? 'Loading…' : 'Load benchmark deals'}</Btn>
+      <Btn kind="primary" onClick={() => run('time')} disabled={!!busy}>{busy === 'time' ? 'Timing…' : 'Time refresh'}</Btn>
+      <Btn onClick={() => run('clear')} disabled={!!busy}>{busy === 'clear' ? 'Clearing…' : 'Clear'}</Btn>
+    </div>
+    <Msg tone={msg?.tone}>{msg?.text}</Msg>
+    {l && <div className="card"><h3>Last timing</h3>
+      <table><tbody>
+        <tr><td>Rows read</td><td className="num">{l.rows}</td></tr><tr><td>Pages</td><td className="num">{l.pages}</td></tr>
+        <tr><td>Total</td><td className="num">{l.totalMs} ms</td></tr><tr><td>Slowest page</td><td className="num">{l.maxMs} ms</td></tr>
+        {l.measuredAt && <tr><td>Measured</td><td className="num">{new Date(l.measuredAt).toLocaleString()}</td></tr>}</tbody></table></div>}
+    {st && !l && <div className="sub gap">No timing yet.</div>}
+  </div>;
+}
+
 function Health() {
   const { data, error, loading, reload } = useLoad(() => call('admin.graphStatus'));
   return <div>
     <div className="row"><p className="sub grow">Which Teamwork Graph queries work on this site.</p><Btn onClick={reload} disabled={loading}>Run probes</Btn></div>
     {loading && <Spin />}<Msg tone="bad">{error}</Msg>
-    {data && <table><thead><tr><th>Query</th><th>Status</th><th className="num">Rows</th><th className="num">ms</th><th>Detail</th></tr></thead>
+    {data?.ownerPath && <Msg tone="info">Deal owner read path: <strong>{data.ownerPath}</strong>{data.ranAt ? ` · probed ${new Date(data.ranAt).toLocaleTimeString()}` : ''}</Msg>}
+    {data && <table className="gap"><thead><tr><th>Query</th><th>Status</th><th className="num">Rows</th><th className="num">ms</th><th>Detail</th></tr></thead>
       <tbody>{(data.probes || []).map((p) => <tr key={p.name}><td>{p.name}</td><td><span className={`dot ${p.ok ? 'ok' : 'bad'}`} />{p.ok ? 'OK' : 'Failing'}</td><td className="num">{p.rows}</td><td className="num">{p.ms}</td><td className="sub small">{p.detail}</td></tr>)}</tbody></table>}
   </div>;
 }
@@ -110,18 +187,21 @@ function Verdicts() {
   if (loading) return <Spin />;
   if (error) return <Msg tone="bad">{error}</Msg>;
   const rows = data?.rows || [];
-  const cols = rows[0] ? Object.keys(rows[0]) : [];
-  return <div><p className="sub">The decision table, in rule order.</p>
-    <table><thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={i}>{cols.map((c) => <td key={c}>{String(r[c])}</td>)}</tr>)}</tbody></table></div>;
+  return <div><p className="sub">The decision table in rule order; the first match wins. It covers all {data?.combinations} input combinations, each with exactly one verdict.</p>
+    <table><thead><tr><th>#</th><th>Verdict</th><th>When</th><th>Action</th><th>Partner sees</th><th className="num">Cases</th></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.order}><td>{r.order}</td><td><Lozenge>{r.verdict}</Lozenge></td><td>{r.condition}</td><td>{r.action}</td><td className="small">{r.partnerSees}</td><td className="num">{r.combinations}</td></tr>)}</tbody></table></div>;
 }
 
 function PartnerView() {
   const { data, error, loading } = useLoad(() => call('admin.partnerView'));
   if (loading) return <Spin />;
   if (error) return <Msg tone="bad">{error}</Msg>;
-  return <div><p className="sub">These four answers are everything a partner can learn while registering. No stage, amount, owner, date or other partner is ever shown.</p>
-    {(data?.answers || []).map((a, i) => <div className="card" key={a.code || i}><div className="small sub">{a.code || a.answerCode}</div><div>{a.message}</div></div>)}</div>;
+  return <div><p className="sub">These are the only things a partner can learn while registering and afterwards.</p>
+    <h3>Answers while typing</h3>
+    {(data?.answers || []).map((a) => <div className="card" key={a.code}><div className="small sub">{a.code}</div><div>{a.message}</div></div>)}
+    <h3 className="gap">Decision messages</h3>
+    {(data?.decisions || []).map((a) => <div className="card" key={a.code}><div className="small sub">{a.code}</div><div>{a.message}</div></div>)}
+    {data?.never?.length > 0 && <><h3 className="gap">Never shown to partners</h3><ul>{data.never.map((n) => <li key={n}>{n}</li>)}</ul></>}</div>;
 }
 
 const TONE = { approved: 'ok', rejected: 'bad', pending: 'warn' };

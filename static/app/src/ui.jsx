@@ -36,12 +36,12 @@ export function useFreshIndex({ recompute = false } = {}) {
     try {
       let st = await call('index.status');
       if (force || st.needsRefresh) {
-        let cursor, pages = 0, done = false;
+        let cursor = null, pages = 0, done = false;
         setProgress(0);
         while (!done) {
           const r = await call('index.refreshPage', { cursor });
-          cursor = r.cursor; done = !!r.done; pages += 1;
-          setProgress(r.total ? Math.min(100, ((r.processed ?? 0) / r.total) * 100) : Math.min(95, pages * 30));
+          cursor = r.cursor ?? null; done = !!r.done; pages += 1;
+          setProgress(Math.min(95, pages * 20));
         }
         if (recompute) await call('ledger.recompute');
         st = await call('index.status');
