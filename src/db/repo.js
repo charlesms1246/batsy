@@ -88,6 +88,7 @@ const dealRow = (r) => ({
   ownerAccountIds: json(r.owner_account_ids, []),
   partnerId: r.partner_id,
   url: r.url,
+  amountSource: r.amount_source,
   lastUpdatedAt: fromSqlDate(r.last_updated_at),
 });
 
@@ -118,11 +119,11 @@ export async function writeIndexPage(rows, runId, source = 'graph') {
 
 export async function upsertDeal(d, runId = null, at = nowSql()) {
   await q(
-    `INSERT INTO crm_deals (deal_id, domain, account_name, name, stage, is_closed, is_won, closed_at, amount, currency, owner_account_ids, partner_id, url, last_updated_at, refresh_run, refreshed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO crm_deals (deal_id, domain, account_name, name, stage, is_closed, is_won, closed_at, amount, currency, owner_account_ids, partner_id, url, amount_source, last_updated_at, refresh_run, refreshed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE domain = COALESCE(VALUES(domain), domain), account_name = VALUES(account_name), name = VALUES(name), stage = VALUES(stage),
        is_closed = VALUES(is_closed), is_won = VALUES(is_won), closed_at = VALUES(closed_at), amount = VALUES(amount), currency = VALUES(currency),
-       owner_account_ids = VALUES(owner_account_ids), partner_id = VALUES(partner_id), url = VALUES(url), last_updated_at = VALUES(last_updated_at),
+       owner_account_ids = VALUES(owner_account_ids), partner_id = VALUES(partner_id), url = VALUES(url), amount_source = VALUES(amount_source), last_updated_at = VALUES(last_updated_at),
        refresh_run = COALESCE(VALUES(refresh_run), refresh_run), refreshed_at = VALUES(refreshed_at)`,
     d.dealId,
     d.domain ?? null,
@@ -137,6 +138,7 @@ export async function upsertDeal(d, runId = null, at = nowSql()) {
     JSON.stringify(d.ownerAccountIds ?? []),
     d.partnerId ?? null,
     d.url ?? null,
+    d.amountSource ?? (d.amount == null ? null : 'graph'),
     toSqlDate(d.lastUpdatedAt),
     runId,
     at,
@@ -386,6 +388,7 @@ const creditRow = (r) => ({
   period: r.period,
   reversalOf: r.reversal_of == null ? null : Number(r.reversal_of),
   reason: r.reason,
+  amountSource: r.amount_source,
   dealRead: json(r.deal_read, null),
   createdAt: fromSqlDate(r.created_at),
 });
@@ -394,8 +397,8 @@ const creditRow = (r) => ({
 export async function insertCredit(line, dealRead, actor) {
   const res = await sql
     .prepare(
-      `INSERT IGNORE INTO credits (reg_key, partner_id, deal_id, close_date, amount, currency, credit_type, rate, credit, period, reversal_of, reason, deal_read, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT IGNORE INTO credits (reg_key, partner_id, deal_id, close_date, amount, currency, credit_type, rate, credit, period, reversal_of, reason, amount_source, deal_read, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bindParams(
       line.regKey,
@@ -410,6 +413,7 @@ export async function insertCredit(line, dealRead, actor) {
       line.period,
       line.reversalOf ?? null,
       line.reason ?? null,
+      line.amountSource ?? null,
       dealRead ? JSON.stringify(dealRead) : null,
       actor ?? null,
       nowSql(),
@@ -462,7 +466,7 @@ export async function listProbes() {
 // ---------- MDF and overlaps (extended) ----------
 export async function insertMdfClaim(c) {
   await q(
-    'INSERT INTO mdf_claims (claim_key, partner_id, activity, amount, currency, status, proof_document_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO mdf_claims (claim_key, partner_id, activity, amount, currency, status, proof_document_id, proof_text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     c.claimKey,
     c.partnerId,
     c.activity ?? null,
@@ -470,6 +474,7 @@ export async function insertMdfClaim(c) {
     c.currency ?? 'USD',
     c.status ?? 'submitted',
     c.proofDocumentId ?? null,
+    c.proofText ?? null,
     nowSql(),
   );
 }
@@ -488,6 +493,7 @@ export async function listMdf(partnerId) {
       currency: c.currency,
       status: c.status,
       proofDocumentId: c.proof_document_id,
+      proofText: c.proof_text,
       decidedBy: c.decided_by,
       createdAt: fromSqlDate(c.created_at),
     })),
@@ -511,4 +517,28 @@ export async function replaceOverlaps(partnerId, rows) {
 }
 export async function overlapsFor(domainHash) {
   return (await q('SELECT partner_id, partner_status FROM overlaps WHERE domain_hash = ?', domainHash)).map((r) => ({ partnerId: r.partner_id, status: r.partner_status }));
+}
+
+// ---------- feed mirror ----------
+// What the app itself wrote to the graph, kept so amounts the read API omits stay available.
+export async function recordFeedDeals(deals, source) {
+  for (const d of deals) {
+    await q(
+      'INSERT INTO feed_deals (deal_id, amount, currency, source, written_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE amount = VALUES(amount), currency = VALUES(currency), source = VALUES(source), written_at = VALUES(written_at)',
+      d.dealId,
+      d.amount ?? null,
+      d.currency ?? null,
+      source,
+      nowSql(),
+    );
+  }
+}
+export async function feedAmounts(ids) {
+  if (!ids.length) return {};
+  const rows = await q(`SELECT * FROM feed_deals WHERE deal_id IN (${ids.map(() => '?').join(',')})`, ...ids);
+  return Object.fromEntries(rows.map((r) => [r.deal_id, { amount: r.amount == null ? null : Number(r.amount), currency: r.currency, source: r.source }]));
+}
+export async function nextMdfNumber() {
+  const [{ n }] = await q('SELECT COUNT(*) AS n FROM mdf_claims');
+  return Number(n) + 1;
 }

@@ -32,6 +32,7 @@ const TABLES = [
       owner_account_ids TEXT,
       partner_id VARCHAR(64),
       url TEXT,
+      amount_source VARCHAR(16),
       last_updated_at DATETIME(3),
       refresh_run VARCHAR(64),
       refreshed_at DATETIME(3),
@@ -142,6 +143,7 @@ const TABLES = [
       period VARCHAR(8),
       reversal_of BIGINT,
       reason TEXT,
+      amount_source VARCHAR(16),
       deal_read TEXT,
       created_by VARCHAR(128),
       created_at DATETIME(3),
@@ -179,6 +181,7 @@ const TABLES = [
       currency VARCHAR(8),
       status VARCHAR(16),
       proof_document_id VARCHAR(255),
+      proof_text TEXT,
       decided_by VARCHAR(128),
       created_at DATETIME(3),
       INDEX idx_mdf_partner (partner_id)
@@ -201,6 +204,16 @@ const TABLES = [
       partner_status VARCHAR(32),
       uploaded_at DATETIME(3),
       PRIMARY KEY (partner_id, domain_hash)
+    )`,
+  ],
+  [
+    'v014_feed_deals',
+    `CREATE TABLE IF NOT EXISTS feed_deals (
+      deal_id VARCHAR(255) PRIMARY KEY,
+      amount DECIMAL(18,2),
+      currency VARCHAR(8),
+      source VARCHAR(16),
+      written_at DATETIME(3)
     )`,
   ],
 ];

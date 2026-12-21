@@ -8,6 +8,7 @@ export const DEFAULT_RULES = Object.freeze({
   staleLimitDays: 7,
   decisionDays: 3,
   reminderDays: [14, 3],
+  extensionDays: 30,
 });
 
 const EXPANSION = ['accept', 'reject', 'review'];
@@ -28,6 +29,7 @@ export function validateRules(input) {
   intIn('refreshLimitMinutes', 1, 1440);
   intIn('staleLimitDays', 1, 90);
   intIn('decisionDays', 1, 30);
+  intIn('extensionDays', 1, 365);
   rate('sourcedRate');
   rate('influencedRate');
   r.autoAccept = r.autoAccept === true || r.autoAccept === 'true';

@@ -67,3 +67,17 @@ export function assertPartnerSafe(response, { decisionDays, ownKeys = [] } = {})
   if (response.message !== expected) throw new Error('Portal response message is not one of the fixed answers');
   return response;
 }
+
+// What a partner is told about a decision. The agent's own reason stays internal,
+// because free text could name an account executive, a stage or another partner.
+export const DECISION_MESSAGES = {
+  ACCEPT_SOURCED: 'Accepted: you are registered as the sourcing partner.',
+  ACCEPT_INFLUENCED: 'Accepted as co-sell: you are registered as an influencing partner.',
+  AUTO_ACCEPT: 'Accepted: no conflict found.',
+  ACCEPT_EXPANSION: "Accepted under the programme's expansion rule.",
+  REJECT_EXISTING_DEAL: 'Not accepted: this opportunity is already being worked.',
+  REJECT_DUPLICATE: 'Not accepted: this is a duplicate registration.',
+  REJECT_NOT_ELIGIBLE: 'Not accepted: the account is not eligible under the programme rules.',
+  REJECT_INVALID: 'Not accepted: the customer domain could not be recognised.',
+  EXPIRED: 'The protection window has ended.',
+};

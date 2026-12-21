@@ -11,6 +11,17 @@ export function rateFor(creditType, rules) {
   return creditType === 'influenced' ? rules.influencedRate : rules.sourcedRate;
 }
 
+// Midpoints of the amount bands partners choose on the portal; used only when the CRM amount is unreadable.
+export const BAND_ESTIMATES = { 'Under 10k': 5000, '10k–50k': 30000, '50k–250k': 150000, '250k–1M': 625000, 'Over 1M': 1000000 };
+
+// Picks the deal amount from the graph read, then the app's own feed record, then the partner's band.
+export function resolveAmount(deal, feed, amountBand) {
+  if (deal?.amount != null) return { amount: deal.amount, currency: deal.currency, amountSource: deal.amountSource ?? 'graph' };
+  if (feed?.amount != null) return { amount: feed.amount, currency: feed.currency ?? deal?.currency, amountSource: 'feed' };
+  if (BAND_ESTIMATES[amountBand] != null) return { amount: BAND_ESTIMATES[amountBand], currency: deal?.currency ?? 'USD', amountSource: 'estimate' };
+  return { amount: null, currency: deal?.currency, amountSource: null };
+}
+
 // registration: { regKey, partnerId, decisionType: 'sourced'|'influenced', dealId }
 // deal: { dealId, isClosed, isWon, closedAt, amount, currency }
 export function creditLineFor(registration, deal, rules) {
@@ -31,6 +42,7 @@ export function creditLineFor(registration, deal, rules) {
     period: periodOf(deal.closedAt),
     reversalOf: null,
     reason: null,
+    amountSource: deal.amountSource ?? null,
   };
 }
 
