@@ -36,6 +36,46 @@ modules:
       datasource:
         onConnectionChange:
           function: graph-connection-change
+  jiraServiceManagement:portalRequestCreatePropertyPanel:
+    - key: portal-create
+      resource: ui
+      resolver:
+        function: resolver
+      unlicensedAccess:
+        - unlicensed
+        - customer
+        - anonymous
+  jiraServiceManagement:portalRequestDetailPanel:
+    - key: portal-detail
+      title: Partner registration
+      resource: ui
+      resolver:
+        function: resolver
+      unlicensedAccess:
+        - unlicensed
+        - customer
+  jira:issuePanel:
+    - key: issue-check
+      title: Registration check
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: ui
+      resolver:
+        function: resolver
+  jira:projectPage:
+    - key: ledger-page
+      title: Partner ledger
+      resource: ui
+      resolver:
+        function: resolver
+  jira:adminPage:
+    - key: admin-programme
+      title: Programme
+      resource: ui
+      resolver:
+        function: resolver
   function:
     - key: graph-connection-change
       handler: graph/handlers.onConnectionChangeHandler
+resources:
+  - key: ui
+    path: static/app/dist
