@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+coverage/
+.env
+.env.*
+*.log
+.DS_Store
+# Docs stay local; README.md is the only committed markdown
+*.md
+!README.md
+claude-docs/
