@@ -2,4 +2,5 @@ app:
   runtime:
     name: nodejs24.x
     architecture: arm64
+  id: ari:cloud:ecosystem::app/f0e85eb5-2857-49c8-8e5d-d84723de5edc
 modules: {}
