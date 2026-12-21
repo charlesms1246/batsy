@@ -1,8 +1,8 @@
 app:
+  id: ari:cloud:ecosystem::app/f0e85eb5-2857-49c8-8e5d-d84723de5edc
   runtime:
     name: nodejs24.x
     architecture: arm64
-  id: ari:cloud:ecosystem::app/f0e85eb5-2857-49c8-8e5d-d84723de5edc
 permissions:
   scopes:
     - read:object:jira
@@ -16,10 +16,21 @@ permissions:
     - read:graph:message:external
     - read:graph:conversation:external
     - read:graph:document:external
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - manage:jira-project
+    - manage:jira-configuration
+    - read:servicedesk-request
+    - write:servicedesk-request
+    - manage:servicedesk-customer
 modules:
+  sql:
+    - key: main
+      engine: mysql
   graph:connector:
     - key: partner-ledger-crm-feed
-      name: Partner Ledger CRM feed
+      name: Batsy CRM feed
       capabilities:
         replicatesPermissions: false
         syncFidelity: upsert
@@ -36,6 +47,101 @@ modules:
       datasource:
         onConnectionChange:
           function: graph-connection-change
+  jiraServiceManagement:portalRequestCreatePropertyPanel:
+    - key: portal-create
+      resource: ui
+      resolver:
+        function: resolver
+      unlicensedAccess:
+        - unlicensed
+        - customer
+        - anonymous
+  jiraServiceManagement:portalRequestDetailPanel:
+    - key: portal-detail
+      title: Partner registration
+      resource: ui
+      resolver:
+        function: resolver
+      unlicensedAccess:
+        - unlicensed
+        - customer
+  jira:issuePanel:
+    - key: issue-check
+      title: Registration check
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: ui
+      resolver:
+        function: resolver
+  jira:projectPage:
+    - key: ledger-page
+      title: Partner ledger
+      resource: ui
+      resolver:
+        function: resolver
+  jira:adminPage:
+    - key: admin-programme
+      title: Programme
+      resource: ui
+      resolver:
+        function: resolver
+  trigger:
+    - key: lifecycle-trigger
+      function: enqueue-migration
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+    - key: request-created-trigger
+      function: request-created
+      events:
+        - avi:jira:created:issue
+      filter:
+        ignoreSelf: true
+  consumer:
+    - key: migration-consumer
+      queue: batsy-migrations
+      function: run-migration
+  scheduledTrigger:
+    - key: window-expiry
+      function: window-expiry
+      interval: fiveMinute
+    - key: migration-retry
+      function: enqueue-migration
+      interval: hour
+  webtrigger:
+    - key: crm-push
+      function: crm-push
+      urlFormat: v2
+      response:
+        type: static
+        outputs:
+          - key: accepted
+            statusCode: 202
+            contentType: application/json
+            body: '{"status":"accepted"}'
+          - key: bad-request
+            statusCode: 400
+            contentType: application/json
+            body: '{"status":"rejected"}'
+          - key: forbidden
+            statusCode: 403
+            contentType: application/json
+            body: '{"status":"forbidden"}'
   function:
+    - key: resolver
+      handler: index.resolver
     - key: graph-connection-change
       handler: graph/handlers.onConnectionChangeHandler
+    - key: enqueue-migration
+      handler: index.enqueueMigration
+    - key: run-migration
+      handler: index.runMigration
+      timeoutSeconds: 900
+    - key: request-created
+      handler: index.onRequestCreated
+    - key: window-expiry
+      handler: index.windowExpiry
+    - key: crm-push
+      handler: index.crmPush
+resources:
+  - key: ui
+    path: static/app/dist
