@@ -1,0 +1,19 @@
+{
+  "name": "batsy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Partner deal registration, conflict check and credit ledger on Jira Service Management",
+  "scripts": {
+    "test": "node --test --dns-result-order=ipv4first test/",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/events": "^3.0.13",
+    "@forge/resolver": "^2.0.2",
+    "@forge/sql": "^4.0.13",
+    "@forge/teamwork-graph": "^5.5.0",
+    "tldts": "^7.6.10"
+  }
+}
