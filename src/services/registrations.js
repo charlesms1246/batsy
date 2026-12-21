@@ -216,6 +216,12 @@ export async function expireWindows(deps = {}) {
       await jira.resolveIssue(reg.regKey, ['Resolve this issue', 'Resolved', 'Done', 'Closed']).catch(() => null);
       await publishStatus(jira, { ...reg, status: 'expired' }).catch(() => null);
       result.expired += 1;
+      // Rivals that were waiting behind this window get a prompt; nothing is decided for them.
+      for (const rival of await repo.registrationsForDomain(reg.domain)) {
+        if (rival.status !== 'pending' || rival.partnerId === reg.partnerId || rival.verdict !== 'CONFLICT_PARTNER') continue;
+        await jira.addComment(rival.regKey, 'The rival protection window has ended; re-check and decide.', { isPublic: false }).catch(() => null);
+        await repo.audit({ regKey: rival.regKey, event: 'rival_expired', verdict: rival.verdict, actor: 'batsy', detail: { expiredRegKey: reg.regKey } });
+      }
       continue;
     }
     const daysLeft = Math.ceil(msLeft / 86400000);

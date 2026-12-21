@@ -63,7 +63,8 @@ export async function indexRefreshPage({ cursor, accountId, displayName }, deps 
     await repo.startIndexRun(run.runId);
   }
   const includeBench = Boolean(await repo.getState('includeBenchmark'));
-  const page = await readIndexPage({ cursor: cursor?.graph ?? null, since: run.since, knownNames: run.knownNames, skipBench: !includeBench }, deps.graph ?? {});
+  const read = deps.readPage ?? readIndexPage;
+  const page = await read({ cursor: cursor?.graph ?? null, since: run.since, knownNames: run.knownNames, skipBench: !includeBench }, deps.graph ?? {});
   if (page.error) throw new Error(`Teamwork Graph read failed: ${page.error}. Check the Graph status panel on the Programme page.`);
 
   const dealIds = page.rows.flatMap((r) => (r.deals ?? []).map((d) => d.dealId));
@@ -271,10 +272,10 @@ export async function loadDemo({ accountId }, deps = {}) {
   };
 }
 
-async function afterDealPush(repo, row, accountId, source) {
+async function afterDealPush(repo, row, accountId, source, deps = {}) {
   await repo.upsertDeal({ ...row, amountSource: 'feed' });
   await repo.recordFeedDeals([row], source);
-  return recomputeCredits({ accountId });
+  return recomputeCredits({ accountId }, deps);
 }
 
 export async function simulateClose({ dealId, won, accountId }, deps = {}) {
@@ -282,7 +283,7 @@ export async function simulateClose({ dealId, won, accountId }, deps = {}) {
   await requireStaff(jira, accountId);
   const res = await graphSimulateClose({ dealId: String(dealId ?? '').trim(), won: won !== false });
   if (!res.ok) return { ok: false, message: res.error ?? 'The CRM change was rejected' };
-  const credits = await afterDealPush(repo, res.row, accountId, 'demo');
+  const credits = await afterDealPush(repo, res.row, accountId, 'demo', deps);
   return {
     ok: true,
     deal: res.row,
@@ -390,21 +391,22 @@ export async function handlePush(request, deps = {}) {
   };
   const secret = await repo.getState('pushSecret');
   if (!secret || !header('x-batsy-secret') || !safeEqual(header('x-batsy-secret'), secret)) return 'forbidden';
-  const connection = await getConnection();
+  const connection = await getConnection(repo);
   if (!connection?.connectionId) return 'bad-request';
   const type = String(header('content-type') ?? '');
-  const installer = (await getInstaller())?.accountId ?? null;
+  const installer = (await getInstaller(repo))?.accountId ?? null;
+  const { push = pushCrmChange, hubspot = pushHubspot, csv = graphImportCsv } = deps;
   try {
     if (type.includes('text/csv')) {
-      const res = await graphImportCsv(request.body ?? '', { connectionId: connection.connectionId });
+      const res = await csv(request.body ?? '', { connectionId: connection.connectionId });
       await repo.audit({ event: 'csv_import', actor: 'webtrigger', detail: { accepted: res.accepted, rejected: res.rejected?.length ?? 0 } });
       return res.ok === false ? 'bad-request' : 'accepted';
     }
     const body = typeof request.body === 'string' ? JSON.parse(request.body || '{}') : request.body ?? {};
-    const res = body.dealId ? await pushCrmChange(body, { connectionId: connection.connectionId }) : await pushHubspot(body, { connectionId: connection.connectionId });
+    const res = body.dealId ? await push(body, { connectionId: connection.connectionId }) : await hubspot(body, { connectionId: connection.connectionId });
     if (!res?.ok) return 'bad-request';
-    if (res.row) await afterDealPush(repo, res.row, installer, 'push');
-    for (const row of res.rows ?? []) await afterDealPush(repo, row, installer, 'push');
+    if (res.row) await afterDealPush(repo, res.row, installer, 'push', deps);
+    for (const row of res.rows ?? []) await afterDealPush(repo, row, installer, 'push', deps);
     return 'accepted';
   } catch (e) {
     console.log('[push] rejected:', e.message);
@@ -418,7 +420,7 @@ export async function importCsv({ csv, accountId }, deps = {}) {
   const connection = await getConnection();
   if (!connection?.connectionId) return { ok: false, message: 'Connect "Batsy CRM feed" first.' };
   const res = await graphImportCsv(csv ?? '', { connectionId: connection.connectionId });
-  for (const row of res.rows ?? []) await afterDealPush(repo, row, accountId, 'csv');
+  for (const row of res.rows ?? []) await afterDealPush(repo, row, accountId, 'csv', deps);
   await repo.audit({ event: 'csv_import', actor: accountId, detail: { accepted: res.accepted, rejected: res.rejected?.length ?? 0 } });
   return { ok: res.ok !== false, ...res, message: res.ok === false ? res.error : `Imported ${res.accepted ?? 0} objects into the Teamwork Graph.` };
 }

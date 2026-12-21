@@ -225,3 +225,22 @@ test('liveVerdict recomputes from live data and ignores its own and dead rivals'
   assert.equal(liveVerdict({ ...base, registrations: [reg, { ...active, status: 'rejected' }], liveAccount: null }), 'CLEAR');
   assert.equal(liveVerdict({ ...base, liveAccount: null, reg: { ...reg, verdict: 'INVALID' } }), 'INVALID');
 });
+
+test('an expiring window prompts pending rivals once and decides nothing', async () => {
+  const w = world();
+  await w.submit('REG-1', 'pa-user');
+  const rival = await w.submit('REG-2', 'pb-user');
+  assert.equal(rival.verdict, 'CONFLICT_PARTNER');
+  const other = await w.submit('REG-3', 'pa-user', 'initech.com'); // unrelated domain, accepted
+  assert.equal(other.status, 'accepted');
+  w.clock.t = Date.parse(w.state.regs.get('REG-1').protectedUntil) + 1000;
+  await expireWindows(w.deps);
+  const notes = w.calls('comment').filter((c) => c[1] === 'REG-2' && /rival protection window/.test(c[2]));
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0][3].isPublic, false);
+  assert.equal(w.state.audit.filter((a) => a.event === 'rival_expired' && a.regKey === 'REG-2').length, 1);
+  assert.equal(w.state.regs.get('REG-2').status, 'pending');
+  assert.equal(w.decided('REG-2').length, 0);
+  await expireWindows(w.deps);
+  assert.equal(w.state.audit.filter((a) => a.event === 'rival_expired').length, 1);
+});

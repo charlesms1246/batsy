@@ -38,11 +38,12 @@ export async function issueCheck({ issueKey, accountId, cloudId }, deps = {}) {
   const indexed = await repo.accountFor(reg.domain);
   const issueAri = reg.issueId && cloudId ? `ari:cloud:jira:${cloudId}:issue/${reg.issueId}` : undefined;
   const liveRead = await settle(live({ domain: reg.domain, issueKey, issueAri, accountName: indexed?.name ?? undefined, partnerId: reg.partnerId }));
-  const liveOk = liveRead && !liveRead.error && liveRead.available !== false && !(liveRead.errors ?? []).length;
+  // A failed messages or agreements read must not hide the live deals; only a failed deals read does.
+  const liveOk = Boolean(liveRead) && !liveRead.error && liveRead.available !== false && !liveRead.dealsError;
 
   // Live deals carry no amounts; amounts and customer status come from the index.
   const indexedDeals = Object.fromEntries((indexed?.deals ?? []).map((d) => [d.dealId, d]));
-  const deals = liveOk && liveRead.deals?.length ? liveRead.deals.map((d) => ({ ...indexedDeals[d.dealId], ...d, amount: d.amount ?? indexedDeals[d.dealId]?.amount ?? null })) : indexed?.deals ?? [];
+  const deals = liveOk && liveRead.deals?.length ? liveRead.deals.map((d) => ({ ...indexedDeals[d.dealId], ...d, amount: d.amount ?? indexedDeals[d.dealId]?.amount ?? null, ownerAccountIds: d.ownerAccountIds?.length ? d.ownerAccountIds : indexedDeals[d.dealId]?.ownerAccountIds ?? [] })) : indexed?.deals ?? [];
   const account = { domain: reg.domain, name: liveRead?.account?.accountName ?? indexed?.name ?? null, isCustomer: Boolean(indexed?.isCustomer), accountType: liveRead?.account?.accountType ?? indexed?.accountType ?? null };
   const registrations = await repo.registrationsForDomain(reg.domain);
   const partners = await repo.partnersById();
@@ -110,7 +111,7 @@ export async function issueCheck({ issueKey, accountId, cloudId }, deps = {}) {
     read: {
       live: liveOk,
       source: liveOk ? 'Teamwork Graph (read as you)' : 'CRM index snapshot',
-      errors: liveOk ? [] : [liveRead?.error ?? liveRead?.reason ?? (liveRead?.errors ?? []).join('; ')].filter(Boolean),
+      errors: [liveRead?.error ?? liveRead?.reason, ...(liveRead?.errors ?? [])].filter(Boolean),
       readAt: liveRead?.readAt ?? t.toISOString(),
       indexAgeMinutes: freshness(meta?.refreshedAt, rules, t).ageMinutes,
     },

@@ -217,6 +217,7 @@ export async function issueLive({ domain, issueKey, issueAri, accountName, partn
     agreements: agreements.items,
     issueKey,
     truncated: !!dealScan.truncated,
+    dealsError: dealScan.error ?? null,
     errors: [dealScan.error, messages.error, agreements.error].filter(Boolean),
     readAt: new Date().toISOString(),
   };

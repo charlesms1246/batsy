@@ -49,7 +49,11 @@ export function runProbes({ issueAri, userAri, dealAri, accountName } = {}, deps
       const p = await runPage('messages', ['ExternalMessage'], { params: { issueAri }, ...deps });
       return fromPage(p, undefined, p.rows[0] ? mapMessage(p.rows[0].m).text.slice(0, 60) : '');
     }),
-    extra('J3: calls on a deal', () => dealCalls({ dealAri }, deps)),
+    extra('J3: calls on a deal', async () => {
+      // The deal's graph id is not stored in SQL, so take one from a live read when none is given.
+      const id = dealAri ?? (await runPage('deals', ['ExternalDeal'], deps)).rows[0]?.d?.id;
+      return dealCalls({ dealAri: id }, deps);
+    }),
     extra('N1: AE manager', () => managerOf({ userAri }, deps)),
     extra('N2: support tickets', () => ticketCount({ accountName }, deps)),
     extra('N3: Loom on the issue', () => issueLooms({ issueAri }, deps)),
