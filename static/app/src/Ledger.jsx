@@ -7,8 +7,7 @@ export default function Ledger() {
   const [tab, setTab] = useState('ledger');
   return (
     <div className="page">
-      <div className="row"><h1 className="grow">Partner ledger</h1><Btn onClick={idx.refresh} disabled={idx.progress != null}>Refresh</Btn></div>
-      <div className="gap"><Freshness status={idx.status} /></div>
+      <div className="row"><div className="grow"><Freshness status={idx.status} /></div><Btn onClick={idx.refresh} disabled={idx.progress != null}>Refresh</Btn></div>
       {idx.progress != null && <div className="gap"><Progress value={idx.progress} thin /></div>}
       <Msg tone="warn">{idx.error}</Msg>
       {idx.ready && <>
