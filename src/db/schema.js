@@ -141,7 +141,7 @@ const TABLES = [
       rate DECIMAL(6,4),
       credit DECIMAL(18,2),
       period VARCHAR(8),
-      reversal_of BIGINT,
+      reversal_of BIGINT NOT NULL DEFAULT 0,
       reason TEXT,
       amount_source VARCHAR(16),
       deal_read TEXT,
