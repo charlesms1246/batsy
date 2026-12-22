@@ -146,9 +146,33 @@ export async function partnersSave({ partners, accountId }, deps = {}) {
 }
 
 // ---------- setup ----------
+export const DESK_KEY = 'REG';
+export const DESK_NAME = 'Partner Deals';
+
+const fallbackDesk = (desks) => desks.find((d) => /partner/i.test(d.projectName)) ?? desks[0] ?? null;
+
+// Existing desk lookup, for attaching partner organisations: REG first, then any other.
 async function serviceDesk(jira) {
   const desks = await jira.listServiceDesks().catch(() => []);
-  return desks.find((d) => d.projectKey === 'REG') ?? desks.find((d) => /partner/i.test(d.projectName)) ?? desks[0] ?? null;
+  return desks.find((d) => d.projectKey === DESK_KEY) ?? fallbackDesk(desks);
+}
+
+// The Partner Deals desk (REG), created when missing. Another desk is used only when
+// creation fails, and the note says so.
+export async function ensureDesk(jira, accountId) {
+  const desks = await jira.listServiceDesks().catch(() => []);
+  const reg = desks.find((d) => d.projectKey === DESK_KEY);
+  if (reg) return { desk: reg, projectCreated: false, note: '' };
+  try {
+    await jira.createServiceProject({ key: DESK_KEY, name: DESK_NAME, leadAccountId: accountId });
+  } catch (e) {
+    const other = fallbackDesk(desks);
+    if (!other) return { desk: null, error: `No Jira Service Management project found and "${DESK_NAME}" (${DESK_KEY}) could not be created (${e.message}). Create it, then run this again.` };
+    return { desk: other, projectCreated: false, note: `Could not create "${DESK_NAME}" (${DESK_KEY}): ${e.message}. Using "${other.projectName}" (${other.projectKey}) instead. ` };
+  }
+  const created = (await jira.listServiceDesks().catch(() => [])).find((d) => d.projectKey === DESK_KEY);
+  if (!created) return { desk: null, error: `"${DESK_NAME}" (${DESK_KEY}) was created but is not yet visible as a service project. Run this again in a minute.` };
+  return { desk: created, projectCreated: true, note: `Created the "${created.projectName}" service project (${DESK_KEY}). ` };
 }
 
 export const REQUEST_TYPE_NAME = 'Register a deal';
@@ -158,18 +182,8 @@ export const REQUEST_TYPE_NAME = 'Register a deal';
 export async function setupRequestType({ accountId }, deps = {}) {
   const { jira } = { ...defaults, ...deps };
   await requireStaff(jira, accountId);
-  let desk = await serviceDesk(jira);
-  let projectCreated = false;
-  if (!desk) {
-    try {
-      await jira.createServiceProject({ key: 'REG', name: 'Partner Deals', leadAccountId: accountId });
-      projectCreated = true;
-      desk = await serviceDesk(jira);
-    } catch (e) {
-      return { ok: false, message: `No Jira Service Management project found and one could not be created (${e.message}). Create a service project named "Partner Deals" with key REG, then run setup again.` };
-    }
-    if (!desk) return { ok: false, message: 'The Partner Deals project was created but is not yet visible as a service project. Run setup again in a minute.' };
-  }
+  const { desk, projectCreated, note, error } = await ensureDesk(jira, accountId);
+  if (!desk) return { ok: false, message: error };
   const types = await jira.listRequestTypes(desk.id);
   let rt = types.find((t) => t.name === REQUEST_TYPE_NAME);
   let created = false;
@@ -194,7 +208,7 @@ export async function setupRequestType({ accountId }, deps = {}) {
     serviceDesk: desk,
     requestTypeId: rt.id,
     inPortal,
-    message: (projectCreated ? `Created the "${desk.projectName}" service project (${desk.projectKey}). ` : '') + (inPortal
+    message: note + (inPortal
       ? `"${REQUEST_TYPE_NAME}" is ready on the ${desk.projectName} portal.`
       : `"${REQUEST_TYPE_NAME}" exists in ${desk.projectName}. One step remains: Project settings → Request types → ${REQUEST_TYPE_NAME} → add it to a portal group, so partners can see it.`),
   };
@@ -203,7 +217,11 @@ export async function setupRequestType({ accountId }, deps = {}) {
 // ---------- demo sources ----------
 async function ensureDemoRegistration({ repo, jira, now }, desk, partner, accountId) {
   const state = (await repo.getState('demo')) ?? {};
-  if (state.earlierKey && (await repo.getRegistration(state.earlierKey))) return state.earlierKey;
+  if (state.earlierKey && (await repo.getRegistration(state.earlierKey))) {
+    if (state.earlierKey.startsWith(`${desk.projectKey}-`)) return state.earlierKey;
+    // Seeded in another desk earlier: retire it so the new seed is the only earlier registration.
+    await repo.updateRegistration(state.earlierKey, { status: 'duplicate' });
+  }
   const seed = demoSeed({ installerAccountId: accountId }).registrations[0];
   const types = await jira.listRequestTypes(desk.id).catch(() => []);
   const issueTypeId = types.find((t) => t.name === REQUEST_TYPE_NAME)?.issueTypeId ?? (await jira.projectIssueTypes(desk.projectKey)).find((t) => !t.subtask)?.id;
@@ -258,8 +276,8 @@ export async function loadDemo({ accountId }, deps = {}) {
     return { ok: false, message: 'Connect "Batsy CRM feed" first: Atlassian Administration → Apps → Connected apps → Batsy → Connections → Connect.' };
   }
   await setInstaller({ accountId }, repo);
-  const desk = await serviceDesk(jira);
-  if (!desk) return { ok: false, message: 'Create a Jira Service Management project first (for example "Partner Deals", key REG).' };
+  const { desk, note, error } = await ensureDesk(jira, accountId);
+  if (!desk) return { ok: false, message: error };
 
   const seed = demoSeed({ installerAccountId: accountId });
   const partners = [];
@@ -279,7 +297,7 @@ export async function loadDemo({ accountId }, deps = {}) {
     ok: true,
     ...written,
     earlierKey,
-    message: `Loaded ${written.accounts} accounts, ${written.deals} deals, ${written.partners} partner organisations, ${written.messages} Teams-style messages mentioning ${earlierKey} and ${written.agreements} agreements. Partner A's registration is ${earlierKey}. Open the Partner ledger page to read them back from the Teamwork Graph.`,
+    message: `${note}Loaded ${written.accounts} accounts, ${written.deals} deals, ${written.partners} partner organisations, ${written.messages} Teams-style messages mentioning ${earlierKey} and ${written.agreements} agreements. Partner A's registration is ${earlierKey}. Open the Partner ledger page to read them back from the Teamwork Graph.`,
   };
 }
 
