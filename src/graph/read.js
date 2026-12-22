@@ -128,6 +128,11 @@ export async function readIndexPage({ cursor, since, knownNames, skipBench } = {
   if (ownerPath !== 'owners-property') {
     page = await runPage(qn('dealsWithOwners'), DEAL_TYPES, { after: c.after, params, ...deps });
     if (!page.error) ownerPath = 'owns-deals';
+    // An empty first page on the owner path can mean the OPTIONAL MATCH is unsupported; check plain deals.
+    if (!page.error && !c.after && !page.rows.length) {
+      const plain = await runPage(qn('deals'), DEAL_TYPES, { params, ...deps });
+      if (!plain.error && plain.rows.length) { page = plain; ownerPath = 'owners-property'; }
+    }
   }
   if (!page || page.error) {
     if (page?.error) console.log('[graph] owns-deals path failed, using deals only:', page.error);
@@ -138,6 +143,7 @@ export async function readIndexPage({ cursor, since, knownNames, skipBench } = {
   if (c.ownerPath !== ownerPath) console.log('[graph] owner path used:', ownerPath);
   const deals = page.rows.map((r) => mapDeal(r.d, r.u)).filter((d) => !(skipBench && isBenchDeal(d.dealId)));
   const { rows, unmapped } = groupByDomain(deals, c.names);
+  if (unmapped || !page.rows.length) console.log(`[graph] deal page: ${page.rows.length} rows, ${unmapped} without a known account`, deals.slice(0, 2).map((d) => ({ id: d.dealId, accountName: d.accountName })));
   const nextCursor = page.hasNextPage ? { ...c, after: page.endCursor, ownerPath } : null;
   return { rows, nextCursor, done: !page.hasNextPage, ownerPath, unmapped, ms: Date.now() - t0 };
 }
