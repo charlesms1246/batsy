@@ -47,7 +47,12 @@ export function useFreshIndex({ recompute = false } = {}) {
         st = await call('index.status');
       }
       setStatus(st); setReady(true);
-    } catch (e) { setError(e.message); } finally { setProgress(null); }
+    } catch (e) {
+      // A failed refresh still shows the last index; the stamp marks it stale.
+      setError(`Index refresh failed, showing the last index: ${e.message}`);
+      const st = await call('index.status').catch(() => null);
+      if (st) { setStatus(st); setReady(true); }
+    } finally { setProgress(null); }
   }, [recompute]);
   useEffect(() => { run(false); }, [run]);
   return { status, progress, error, ready, refresh: () => run(true) };
