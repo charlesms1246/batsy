@@ -351,7 +351,7 @@ export async function connectorStatus(_args, deps = {}) {
   return {
     ...s,
     connectorName: 'Batsy CRM feed',
-    connectInstruction: 'Atlassian Administration → Apps → Connected apps → Batsy → Connections → "Batsy CRM feed" → Connect.',
+    connectInstruction: 'Atlassian Administration → Connectors → Add connector → "Batsy CRM feed" → Connect.',
     salesforceModeBanner: s.connected && s.salesforceModeBanner ? 'No deals are readable. If you use Salesforce, switch its connector to "Index in Teamwork Graph" (Query as needed indexes nothing).' : false,
   };
 }
