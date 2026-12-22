@@ -523,8 +523,10 @@ export async function mdfSubmit({ activity, amount, currency, proofText, account
   const { repo, jira, now } = { ...defaults, ...deps };
   const orgs = await jira.organizationsOf(accountId);
   const partner = await repo.partnerByOrgIds(orgs.map((o) => o.id));
-  if (!partner) throw new Error('Your account is not in a partner organisation');
-  if (!activity?.trim() || !(Number(amount) > 0) || !(Number(amount) < 1e9)) throw new Error('Activity and a positive amount are required');
+  const userError = (m) => Object.assign(new Error(m), { userFacing: true });
+  if (!partner) throw userError('Your account is not in a partner organisation');
+  if (!activity?.trim() || !(Number(amount) > 0) || !(Number(amount) < 1e9)) throw userError('Activity and a positive amount are required');
+  if (currency && !/^[A-Za-z]{3}$/.test(String(currency).trim())) throw userError('Currency must be a three-letter code, for example USD');
   const claimKey = `MDF-${await repo.nextMdfNumber()}`;
   let proofDocumentId = null;
   const connection = await getConnection();
@@ -532,7 +534,7 @@ export async function mdfSubmit({ activity, amount, currency, proofText, account
     const res = await writeMdfProof({ claimKey, partnerId: partner.id, activity: activity.trim(), proofText: proofText.trim() }, { connectionId: connection.connectionId }).catch(() => null);
     proofDocumentId = res?.documentId ?? null;
   }
-  await repo.insertMdfClaim({ claimKey, partnerId: partner.id, activity: activity.trim().slice(0, 500), amount: Number(amount), currency: (currency || 'USD').slice(0, 8), proofDocumentId, proofText: proofText?.slice(0, 2000) ?? null });
+  await repo.insertMdfClaim({ claimKey, partnerId: partner.id, activity: activity.trim().slice(0, 500), amount: Number(amount), currency: (String(currency || 'USD').trim() || 'USD').toUpperCase(), proofDocumentId, proofText: proofText?.slice(0, 2000) ?? null });
   await repo.audit({ event: 'mdf_submitted', actor: accountId, detail: { claimKey, partnerId: partner.id, period: currentPeriod(now()) } });
   return { claimKey };
 }
@@ -564,14 +566,20 @@ export async function mdfBudget({ partnerId, period, budget, accountId }, deps =
   const { repo, jira } = { ...defaults, ...deps };
   await requireStaff(jira, accountId);
   if (!/^\d{4}-Q[1-4]$/.test(period ?? '')) throw new Error('Period must look like 2027-Q1');
-  await repo.setMdfBudget(partnerId, period, Number(budget) || 0);
+  if (!(await repo.partnersById())[partnerId]) throw new Error('Unknown partner');
+  if (!(Number(budget) >= 0 && Number(budget) < 1e12)) throw new Error('Budget must be a positive number');
+  await repo.setMdfBudget(partnerId, period, Number(budget));
   return mdfList({}, deps);
 }
+
+export const MAX_OVERLAP_ROWS = 50000;
 
 // Domains arrive already hashed by the browser; anything not a SHA-256 hex digest is dropped.
 export async function overlapsUpload({ partnerId, rows, accountId }, deps = {}) {
   const { repo, jira } = { ...defaults, ...deps };
   await requireStaff(jira, accountId);
+  if (!(await repo.partnersById())[partnerId]) throw new Error('Unknown partner');
+  if ((rows ?? []).length > MAX_OVERLAP_ROWS) throw new Error(`At most ${MAX_OVERLAP_ROWS} domains per upload`);
   const clean = (rows ?? [])
     .filter((r) => /^[a-f0-9]{64}$/.test(r?.hash ?? ''))
     .map((r) => ({ hash: r.hash, status: ['customer', 'prospect'].includes(String(r.status).toLowerCase()) ? String(r.status).toLowerCase() : null }));

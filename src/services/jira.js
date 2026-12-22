@@ -61,9 +61,21 @@ export function staffFromUser(user) {
   return roles.items.length > 0;
 }
 
+// One click can check the same caller two or three times (resolver gate, then the service),
+// so answers are kept for a minute per warm container. A failed lookup is not cached.
+const staffCache = new Map();
+const STAFF_TTL_MS = 60000;
 export async function isStaff(accountId) {
   if (!accountId) return false;
-  return staffFromUser(await getUser(accountId, 'applicationRoles').catch(() => null));
+  const hit = staffCache.get(accountId);
+  if (hit && Date.now() - hit.at < STAFF_TTL_MS) return hit.staff;
+  const user = await getUser(accountId, 'applicationRoles').catch(() => null);
+  const staff = staffFromUser(user);
+  if (user) {
+    if (staffCache.size > 500) staffCache.clear();
+    staffCache.set(accountId, { staff, at: Date.now() });
+  }
+  return staff;
 }
 
 export async function organizationsOf(accountId) {

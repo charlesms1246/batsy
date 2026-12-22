@@ -95,6 +95,8 @@ export async function portalDetail({ issueKey, accountId }, deps = {}) {
     decision: reg.decisionType ?? null,
     protectedUntil: reg.status === 'accepted' ? reg.protectedUntil : null,
     daysLeft,
+    // The partner's own window length, so the portal can draw how much of it is left.
+    windowDays: reg.status === 'accepted' && reg.acceptedAt && reg.protectedUntil ? Math.max(1, Math.round((new Date(reg.protectedUntil) - new Date(reg.acceptedAt)) / 86400000)) : null,
     // Rule 5: no amount or CRM date reaches a portal user, so a line is only its period, kind and status.
     creditLines: all.filter((l) => l.reversalOf == null).map((l) => ({ period: l.period, kind: l.creditType, status: live.has(l.id) ? 'Recorded' : 'Reversed' })),
     mdf: {

@@ -25,14 +25,15 @@ const ADMIN_MODULES = new Set(['admin-programme']);
 // agent module and a licensed user; admin calls from the admin page, which Jira shows
 // only to administrators. A portal user therefore cannot reach ledger data, and an
 // agent cannot change programme settings from the issue panel.
+const refuse = (m) => Object.assign(new Error(m), { userFacing: true });
 const define = (name, fn, surface) =>
   resolver.define(name, async (req) => {
     try {
       const moduleKey = req.context.moduleKey;
-      if (surface === 'portal' && !PORTAL_MODULES.has(moduleKey)) throw new Error('Not available here');
+      if (surface === 'portal' && !PORTAL_MODULES.has(moduleKey)) throw refuse('Not available here');
       if (surface === 'agent' || surface === 'admin') {
-        if (!(surface === 'admin' ? ADMIN_MODULES : AGENT_MODULES).has(moduleKey)) throw new Error('Not available here');
-        if (!(await isStaff(req.context.accountId))) throw new Error('Only licensed users can do this');
+        if (!(surface === 'admin' ? ADMIN_MODULES : AGENT_MODULES).has(moduleKey)) throw refuse('Not available here');
+        if (!(await isStaff(req.context.accountId))) throw refuse('Only licensed users can do this');
       }
       try {
         return await fn(req.payload ?? {}, ctx(req), req);
@@ -44,7 +45,8 @@ const define = (name, fn, surface) =>
       }
     } catch (e) {
       console.log(`[resolver] ${name} failed:`, e.message);
-      throw new Error(e.message);
+      // Portal users get a plain message; internal error text (SQL, REST) stays in the logs.
+      throw new Error(surface === 'portal' && !e.userFacing ? 'Something went wrong. Try again in a moment.' : e.message);
     }
   });
 
