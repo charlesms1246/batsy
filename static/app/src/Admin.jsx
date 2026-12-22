@@ -8,7 +8,6 @@ export default function Admin() {
   const [tab, setTab] = useState('sources');
   return (
     <div className="page">
-      <h1>Programme</h1>
       <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'rules' && <Rules />}{tab === 'partners' && <Partners />}{tab === 'sources' && <Sources />}{tab === 'push' && <Push />}
       {tab === 'mdf' && <Mdf />}{tab === 'overlaps' && <Overlaps />}{tab === 'health' && <><Health /><h2>Refresh benchmark</h2><Bench /></>}{tab === 'safety' && <><PartnerView /><h2>Decision table</h2><Verdicts /></>}
