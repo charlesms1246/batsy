@@ -54,7 +54,7 @@ function Check({ issueKey, stamp }) {
 
   return <>
     {rd && <div className={`stamp ${rd.live ? '' : 'stale'}`}>Read: {rd.source}{rd.indexAgeMinutes != null ? ` · index ${rd.indexAgeMinutes} min old` : ''}</div>}
-    {rd && !rd.live && <Msg tone="warn">Live graph read unavailable, showing the CRM index snapshot.{rd.errors?.length ? ` (${rd.errors.join('; ')})` : ''}</Msg>}
+    {rd && !rd.live && <Msg tone="warn">Showing the CRM index snapshot. {rd.note || 'graph read unavailable'}{rd.errors?.length > 1 ? ` (${rd.errors.slice(1).join('; ')})` : ''}</Msg>}
     {d.diff && <Msg tone={d.diff.changed ? 'warn' : 'ok'}>{d.diff.text || (d.diff.changed ? 'The graph differs from what the partner saw.' : 'Live read matches what the partner saw.')}</Msg>}
     {decided && <Msg tone="info">Decided: <strong>{String(d.decision).replaceAll('_', ' ')}</strong>{d.decisionReason ? ` — ${d.decisionReason}` : ''}</Msg>}
     <Section title="Account">

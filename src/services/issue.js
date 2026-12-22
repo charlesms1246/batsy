@@ -3,6 +3,7 @@ import * as realJira from './jira.js';
 import { issueLive } from '../graph/read.js';
 import { dealCalls, issueLooms, ticketCount, managerOf, calendarEvidence } from '../graph/extras.js';
 import { possibleMatches } from '../graph/match.js';
+import { UNAVAILABLE } from '../graph/gql.js';
 import { freshness } from '../core/rules.js';
 import { intake, snapshotDiff, liveVerdict } from './registrations.js';
 import { domainHash } from './admin.js';
@@ -20,7 +21,7 @@ const settle = async (p) => {
   try {
     return await p;
   } catch (e) {
-    return { available: false, reason: e.message };
+    return { available: false, reason: `${UNAVAILABLE}: ${e.message}` };
   }
 };
 
@@ -74,6 +75,7 @@ export async function issueCheck({ issueKey, accountId, cloudId }, deps = {}) {
     ),
   ]);
 
+  const errors = [...new Set([liveRead?.error ?? liveRead?.reason, ...(liveRead?.errors ?? [])].filter(Boolean))];
   return {
     isRegistration: true,
     key: reg.regKey,
@@ -111,7 +113,8 @@ export async function issueCheck({ issueKey, accountId, cloudId }, deps = {}) {
     read: {
       live: liveOk,
       source: liveOk ? 'Teamwork Graph (read as you)' : 'CRM index snapshot',
-      errors: [liveRead?.error ?? liveRead?.reason, ...(liveRead?.errors ?? [])].filter(Boolean),
+      errors,
+      note: liveOk ? null : errors[0] ?? `${UNAVAILABLE}: no live result`,
       readAt: liveRead?.readAt ?? t.toISOString(),
       indexAgeMinutes: freshness(meta?.refreshedAt, rules, t).ageMinutes,
     },

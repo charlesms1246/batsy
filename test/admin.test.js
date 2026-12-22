@@ -61,10 +61,12 @@ test('an incremental refresh does not prune', async () => {
   }
 });
 
-test('a refresh by a non-staff user is refused and a graph error is raised', async () => {
+test('a refresh by a non-staff user is refused and an unreadable graph ends the run without throwing', async () => {
   const repo = fakeRepo();
   await assert.rejects(indexRefreshPage({ accountId: 'stranger' }, { repo, jira: fakeJira(), readPage: pages(1) }), /licensed/);
-  await assert.rejects(indexRefreshPage({ accountId: 'ae-1' }, { repo, jira: fakeJira(), readPage: async () => ({ error: 'QUERY_NOT_FOUND' }) }), /Teamwork Graph read failed: QUERY_NOT_FOUND/);
+  const failed = await indexRefreshPage({ accountId: 'ae-1' }, { repo, jira: fakeJira(), readPage: async () => ({ error: 'graph read unavailable: QUERY_NOT_FOUND' }) });
+  assert.equal(failed.done, true);
+  assert.equal(failed.unavailable, 'graph read unavailable: QUERY_NOT_FOUND');
   assert.equal(callsOf(repo, 'finish').length, 0);
 });
 

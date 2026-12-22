@@ -7,7 +7,7 @@ import { ANSWER_CODES, messageFor, answerCodeFor, DECISION_MESSAGES } from '../c
 import { freshness, protectedUntil } from '../core/rules.js';
 import { normaliseDomain } from '../core/domain.js';
 import { readIndexPage } from '../graph/read.js';
-import { loadDemoSources, demoSeed } from '../graph/demoSources.js';
+import { loadDemoSources, demoSeed, demoIndexRows } from '../graph/demoSources.js';
 import { simulateClose as graphSimulateClose, pushCrmChange } from '../graph/push.js';
 import { connectorStatus as graphConnectorStatus, runProbes } from '../graph/probe.js';
 import { getConnection, setInstaller, getInstaller } from '../graph/state.js';
@@ -15,6 +15,7 @@ import { pushHubspot, importCsv as graphImportCsv } from '../graph/hubspot.js';
 import { loadBenchmark, clearBenchmark, timePages } from '../graph/bench.js';
 import { writeMdfProof } from '../graph/mdf.js';
 import { queryKey } from '../graph/queries.js';
+import { UNAVAILABLE } from '../graph/gql.js';
 import { recomputeCredits } from './ledger.js';
 import { currentPeriod } from './portal.js';
 
@@ -65,7 +66,8 @@ export async function indexRefreshPage({ cursor, accountId, displayName }, deps 
   const includeBench = Boolean(await repo.getState('includeBenchmark'));
   const read = deps.readPage ?? readIndexPage;
   const page = await read({ cursor: cursor?.graph ?? null, since: run.since, knownNames: run.knownNames, skipBench: !includeBench }, deps.graph ?? {});
-  if (page.error) throw new Error(`Teamwork Graph read failed: ${page.error}. Check the Graph status panel on the Programme page.`);
+  // An unreadable graph leaves the SQL index as it is; the views keep working from it.
+  if (page.error) return { cursor: null, done: true, processed: run.rows, pages: run.pages, unavailable: page.error };
 
   const dealIds = page.rows.flatMap((r) => (r.deals ?? []).map((d) => d.dealId));
   const feed = await repo.feedAmounts(dealIds);
@@ -291,13 +293,21 @@ export async function loadDemo({ accountId }, deps = {}) {
   const written = await loadDemoSources({ installerAccountId: accountId, connectionId: connection.connectionId, issueKey: earlierKey }, { write: deps.write });
   if (written.error) return { ok: false, message: written.error };
   await repo.recordFeedDeals(seed.deals, 'demo');
+  // Until the graph queries are registered the index cannot be refreshed, so seed it from the same data.
+  const seededIndex = !queryKey('orgs');
+  if (seededIndex) {
+    const runId = `demo-${Date.now().toString(36)}`;
+    await repo.startIndexRun(runId);
+    await repo.writeIndexPage(demoIndexRows(seed), runId, 'demo');
+    await repo.finishIndexRun({ accountId, displayName: 'Demo seed', ownerPath: 'demo seed (graph read unavailable)' });
+  }
   const state = (await repo.getState('demo')) ?? {};
   await repo.setState('demo', { ...state, loadedAt: new Date().toISOString(), loadedBy: accountId });
   return {
     ok: true,
     ...written,
     earlierKey,
-    message: `${note}Loaded ${written.accounts} accounts, ${written.deals} deals, ${written.partners} partner organisations, ${written.messages} Teams-style messages mentioning ${earlierKey} and ${written.agreements} agreements. Partner A's registration is ${earlierKey}. Open the Partner ledger page to read them back from the Teamwork Graph.`,
+    message: `${note}Loaded ${written.accounts} accounts, ${written.deals} deals, ${written.partners} partner organisations, ${written.messages} Teams-style messages mentioning ${earlierKey} and ${written.agreements} agreements. Partner A's registration is ${earlierKey}. ${seededIndex ? 'Graph read unavailable (queries not registered), so the CRM index was seeded from the same demo data.' : 'Open the Partner ledger page to read them back from the Teamwork Graph.'}`,
   };
 }
 
@@ -342,10 +352,11 @@ export async function graphStatus({ accountId, cloudId }, deps = {}) {
     userAri: accountId ? `ari:cloud:identity::user/${accountId}` : undefined,
     dealAri: deal?.graphId,
     accountName: (await repo.listAccounts())[0]?.name,
-  });
+  }, deps.graph ?? {});
   await repo.saveProbes(probes, accountId);
   const meta = await repo.getIndexMeta();
-  return { probes, ownerPath: meta?.ownerPath ?? null, ranAt: new Date().toISOString() };
+  const unavailable = probes.every((p) => !p.ok) ? probes.find((p) => String(p.detail).startsWith(UNAVAILABLE))?.detail ?? `${UNAVAILABLE}: no probe succeeded` : null;
+  return { probes, unavailable, ownerPath: meta?.ownerPath ?? null, ranAt: new Date().toISOString() };
 }
 
 export function verdictTable() {

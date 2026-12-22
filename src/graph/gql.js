@@ -1,5 +1,5 @@
 import api from '@forge/api';
-import { queryKey } from './queries.js';
+import { queryKey, QUERIES } from './queries.js';
 
 const FRAGMENTS = {
   ExternalCustomerOrg: 'id externalId displayName url accountType industry country lastUpdatedAt',
@@ -25,18 +25,27 @@ const buildQuery = (types) => `query batsy_page($queryKey: String!, $queryParams
   }
 }`;
 
+export const UNAVAILABLE = 'graph read unavailable';
+const failed = (reason) => ({ rows: [], hasNextPage: false, endCursor: null, error: `${UNAVAILABLE}: ${reason}` });
+
 // Runs one page of a persisted query as the current user. Returns
-// { rows: [{column: node}], hasNextPage, endCursor, error? } and never throws on GraphQL errors.
+// { rows: [{column: node}], hasNextPage, endCursor, error? } and never throws: a missing
+// query key, a transport failure and a GraphQL error all come back as `error`.
 export async function runPage(name, types, { params, after, env, asUser } = {}) {
   const key = queryKey(name, env);
-  if (!key) return { rows: [], hasNextPage: false, endCursor: null, error: `query ${name} is not registered` };
+  if (!key) return failed(`query ${name} is not registered (${QUERIES[name]?.env ?? name} not set)`);
   const call = asUser ?? ((q, v) => api.asUser().requestTeamworkGraph(q, v));
-  const res = await call(buildQuery(types), { queryKey: key, queryParams: params, after: after ?? null });
-  const body = typeof res?.json === 'function' ? await res.json() : res;
+  let body;
+  try {
+    const res = await call(buildQuery(types), { queryKey: key, queryParams: params, after: after ?? null });
+    body = typeof res?.json === 'function' ? await res.json() : res;
+  } catch (e) {
+    return failed(e?.message ?? String(e));
+  }
   const conn = body?.data?.customQuery;
   if (body?.errors?.length || !conn) {
     const e = body?.errors?.[0];
-    return { rows: [], hasNextPage: false, endCursor: null, error: e?.extensions?.code || e?.message || 'no data' };
+    return failed(e?.extensions?.code || e?.message || 'no data');
   }
   const rows = conn.edges.map((edge) => {
     const row = {};

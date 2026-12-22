@@ -117,3 +117,16 @@ export async function loadDemoSources({ installerAccountId, connectionId, issueK
     accepted: result.accepted, rejected: result.rejected.length,
   };
 }
+
+// The demo accounts and deals in the SQL index row shape, for when the graph cannot be read back.
+export function demoIndexRows(seed) {
+  return seed.accounts.map((a) => ({
+    domain: a.domain, accountId: `acct:${a.domain}`, accountName: a.name, accountType: a.accountType, status: null,
+    isCustomer: a.accountType === 'Customer',
+    deals: seed.deals.filter((d) => d.domain === a.domain).map((d) => ({
+      dealId: d.dealId, name: d.name, accountName: d.accountName, stage: d.stage, isClosed: d.isClosed, isWon: d.isWon,
+      closedAt: d.closedAt, amount: d.amount, currency: d.currency, ownerAccountIds: d.ownerAccountIds.filter(Boolean),
+      partnerId: d.partnerId, url: dealObject(d, 1).url, lastUpdatedAt: d.lastUpdatedAt, amountSource: 'feed',
+    })),
+  }));
+}

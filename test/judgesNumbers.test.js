@@ -45,6 +45,9 @@ function world() {
     audit: async () => {},
     upsertPartner: async (p) => { const i = partners.findIndex((x) => x.id === p.id); if (i < 0) partners.push(p); else partners[i] = p; },
     recordFeedDeals: async () => {},
+    startIndexRun: async () => {},
+    writeIndexPage: async (rows) => { s.indexRows = rows; },
+    finishIndexRun: async () => {},
     getState: async (k) => s.state[k] ?? null,
     setState: async (k, v) => { s.state[k] = v; },
   };
@@ -86,7 +89,9 @@ test('judge walkthrough numbers', async () => {
   const written = [];
   const write = async (_id, objs) => { written.push(...objs); return { accepted: objs.length, rejected: [] }; };
   const loaded = await loadDemo({ accountId: ME }, { ...deps, write });
-  assert.equal(loaded.message, "Loaded 25 accounts, 40 deals, 2 partner organisations, 5 Teams-style messages mentioning REG-1 and 2 agreements. Partner A's registration is REG-1. Open the Partner ledger page to read them back from the Teamwork Graph.");
+  assert.equal(loaded.message, "Loaded 25 accounts, 40 deals, 2 partner organisations, 5 Teams-style messages mentioning REG-1 and 2 agreements. Partner A's registration is REG-1. Graph read unavailable (queries not registered), so the CRM index was seeded from the same demo data.");
+  // No query keys in tests, so the demo also seeded the SQL index: 25 accounts carrying all 40 deals.
+  assert.deepEqual([s.indexRows.length, s.indexRows.reduce((n, r) => n + r.deals.length, 0)], [25, 40]);
   assert.deepEqual([loaded.accepted, loaded.rejected, loaded.earlierKey], [73, 0, 'REG-1']);
   assert.deepEqual(written.filter((o) => o['atlassian:message']).map((o) => o.associations.set[0].values), Array(5).fill(['REG-1']));
   assert.deepEqual(w.partners.map((p) => [p.id, p.name]), [['partner-a', 'Partner A (demo)'], ['partner-b', 'Partner B (demo)']]);

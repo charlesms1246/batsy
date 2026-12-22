@@ -186,6 +186,7 @@ function Health() {
   return <div>
     <div className="row"><p className="sub grow">Which Teamwork Graph queries work on this site.</p><Btn onClick={reload} disabled={loading}>Run probes</Btn></div>
     {loading && <Spin />}<Msg tone="bad">{error}</Msg>
+    {data?.unavailable && <Msg tone="warn">{data.unavailable}. Every view works from the SQL index until the queries are registered.</Msg>}
     {data?.ownerPath && <Msg tone="info">Deal owner read path: <strong>{data.ownerPath}</strong>{data.ranAt ? ` · probed ${new Date(data.ranAt).toLocaleTimeString()}` : ''}</Msg>}
     {data && <table className="gap"><thead><tr><th>Query</th><th>Status</th><th className="num">Rows</th><th className="num">ms</th><th>Detail</th></tr></thead>
       <tbody>{(data.probes || []).map((p) => <tr key={p.name}><td>{p.name}</td><td><span className={`dot ${p.ok ? 'ok' : 'bad'}`} />{p.ok ? 'OK' : 'Failing'}</td><td className="num">{p.rows}</td><td className="num">{p.ms}</td><td className="sub small">{p.detail}</td></tr>)}</tbody></table>}

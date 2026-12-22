@@ -23,7 +23,7 @@ export function validateRules(input) {
   };
   const rate = (k) => {
     r[k] = Number(r[k]);
-    if (!(r[k] >= 0 && r[k] <= 1)) errors.push(`${k} must be between 0 and 1`);
+    if (!(r[k] >= 0 && r[k] <= 1)) errors.push(`${k} must be between 0% and 100%`);
   };
   intIn('windowDays', 1, 730);
   intIn('refreshLimitMinutes', 1, 1440);

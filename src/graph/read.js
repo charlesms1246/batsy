@@ -196,10 +196,12 @@ export async function issueLive({ domain, issueKey, issueAri, accountName, partn
   if (!d.ok) return { error: d.reason };
   let name = accountName;
   let account = null;
+  let orgError = null;
   if (!name) {
     const orgs = await scan('orgs', ORG_TYPES, deps, (r) => { const o = mapOrg(r.o); return o.domain === d.domain ? o : null; });
     account = orgs.items[0] ?? null;
     name = account?.accountName;
+    orgError = orgs.error ?? null;
   }
   const dealScan = name
     ? await scan('dealsWithOwners', DEAL_TYPES, deps, (r) => {
@@ -217,8 +219,8 @@ export async function issueLive({ domain, issueKey, issueAri, accountName, partn
     agreements: agreements.items,
     issueKey,
     truncated: !!dealScan.truncated,
-    dealsError: dealScan.error ?? null,
-    errors: [dealScan.error, messages.error, agreements.error].filter(Boolean),
+    dealsError: dealScan.error ?? orgError,
+    errors: [orgError, dealScan.error, messages.error, agreements.error].filter(Boolean),
     readAt: new Date().toISOString(),
   };
 }

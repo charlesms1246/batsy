@@ -41,6 +41,7 @@ export function useFreshIndex({ recompute = false } = {}) {
         while (!done) {
           const r = await call('index.refreshPage', { cursor });
           cursor = r.cursor ?? null; done = !!r.done; pages += 1;
+          if (r.unavailable) setError(`Showing the last index: ${r.unavailable}`);
           setProgress(Math.min(95, pages * 20));
         }
         if (recompute) await call('ledger.recompute');
