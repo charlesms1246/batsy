@@ -185,3 +185,33 @@ test('timing class: same answer means same key set and same repository work', as
     }
   }
 });
+
+// Surface gate: every resolver is reachable from every module's iframe, so each must refuse the wrong surface.
+test('resolvers refuse calls from the wrong surface', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolver } = await import('../src/index.js');
+  const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  const calls = [...src.matchAll(/^define\('([^']+)'/gm)].map((m) => m[1]);
+  const surfaces = Object.fromEntries([...src.matchAll(/^define\('([^']+)'[\s\S]*?'(portal|agent)'\);$/gm)].map((m) => [m[1], m[2]]));
+  assert.ok(calls.length > 20);
+  assert.deepEqual(Object.keys(surfaces), calls, 'every resolver declares a surface');
+  const PORTAL = ['portal-create', 'portal-detail'];
+  const AGENT = ['issue-check', 'ledger-page', 'admin-programme'];
+  const OTHER = [undefined, '', 'partner-desk', 'act-sourced', 'unknown'];
+  const log = console.log;
+  console.log = () => {};
+  try {
+    for (const [name, surface] of Object.entries(surfaces)) {
+      const refused = surface === 'portal' ? [...AGENT, ...OTHER] : [...PORTAL, ...OTHER];
+      for (const moduleKey of refused) {
+        await assert.rejects(
+          resolver({ call: { functionKey: name, payload: { period: '2027-Q1', domain: 'globex.com' } }, context: { moduleKey } }, { principal: { accountId: 'x' } }),
+          /Not available here/, `${name} from ${moduleKey}`);
+      }
+    }
+  } finally {
+    console.log = log;
+  }
+  for (const name of ['ledger.get', 'export.payout', 'issue.check', 'admin.partners.list', 'admin.push', 'index.status']) assert.equal(surfaces[name], 'agent', name);
+  for (const name of ['portal.check', 'portal.context', 'portal.detail', 'mdf.submit']) assert.equal(surfaces[name], 'portal', name);
+});
