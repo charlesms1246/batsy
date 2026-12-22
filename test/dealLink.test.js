@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runPage } from '../src/graph/gql.js';
+import { readIndexPage, issueLive } from '../src/graph/read.js';
+import { dealObject } from '../src/graph/objects.js';
+import { indexRefreshPage } from '../src/services/admin.js';
+import { fakeRepo, fakeJira } from './fakes.js';
+
+const page = (key, nodes) => ({ data: { customQuery: { edges: nodes.map((n) => ({ node: { columns: [{ key, value: { data: n } }] } })), pageInfo: { hasNextPage: false } } } });
+const ENV = { TWG_QUERY_ORGS: 'o', TWG_QUERY_DEALS_OWNERS: 'do', TWG_QUERY_DEALS: 'd' };
+
+test('deal descriptions carry the account domain and the partner', () => {
+  const o = dealObject({ dealId: 'DL-1', name: 'Globex expansion', domain: 'globex.com', partnerId: 'partner-a', accountName: 'Globex', stage: 'Proposal', createdAt: 't' });
+  assert.equal(o.description, 'Globex expansion acct:globex.com partner:partner-a');
+});
+
+test('two concurrent calls that both hit the same PII field both retry and succeed', async () => {
+  // Both first attempts are sent before either learns the field is refused.
+  let sent = 0;
+  let release;
+  const bothSent = new Promise((r) => { release = r; });
+  const asUser = async (q) => {
+    if (q.includes(' url ') && q.includes('ExternalDeal')) {
+      if (++sent === 2) release();
+      await bothSent;
+      return { errors: [{ message: "Field 'ExternalDeal.url' is classified as PII and is not available to this client" }] };
+    }
+    return page('d', [{ id: 'g1', externalId: 'DL-1' }]);
+  };
+  const [a, b] = await Promise.all([runPage('deals', ['ExternalDeal'], { env: ENV, asUser }), runPage('deals', ['ExternalDeal'], { env: ENV, asUser })]);
+  assert.equal(a.error, undefined);
+  assert.equal(b.error, undefined);
+  assert.equal(b.rows.length, 1);
+});
+
+test('the index links deals to accounts by the acct token when accountName is withheld', async () => {
+  const asUser = async (_q, v) => (v.queryKey === 'o'
+    ? page('o', [{ externalId: 'acct:globex.com', displayName: 'Globex Corporation', accountType: 'Prospect' }])
+    : page('d', [{ id: 'g1', externalId: 'DL-0002', displayName: 'Globex expansion', description: 'Globex expansion acct:globex.com', stage: 'Proposal', isClosed: false }]));
+  const orgs = await readIndexPage({}, { env: ENV, asUser });
+  const deals = await readIndexPage({ cursor: orgs.nextCursor }, { env: ENV, asUser });
+  assert.equal(deals.unmapped, 0);
+  assert.equal(deals.dealsRead, 1);
+  assert.deepEqual(deals.rows.map((r) => [r.domain, r.deals.map((d) => d.dealId)]), [['globex.com', ['DL-0002']]]);
+  const live = await issueLive({ domain: 'globex.com', issueKey: 'REG-1' }, { env: ENV, asUser });
+  assert.deepEqual(live.deals.map((d) => d.dealId), ['DL-0002']);
+  assert.equal(live.dealsError, null);
+});
+
+test('a full refresh that maps no deals keeps the existing deals and says why', async () => {
+  const repo = fakeRepo();
+  repo.s.meta = { deals: 40, refreshedAt: '2026-12-01T00:00:00Z' };
+  let i = 0;
+  const readPage = async () => (++i === 1
+    ? { rows: [{ domain: 'globex.com', deals: [] }], nextCursor: { phase: 'deals' }, done: false }
+    : { rows: [], unmapped: 40, nextCursor: null, done: true, ownerPath: 'owns-deals' });
+  const deps = { repo, jira: fakeJira(), readPage };
+  const first = await indexRefreshPage({ accountId: 'ae-1' }, deps);
+  const last = await indexRefreshPage({ cursor: first.cursor, accountId: 'ae-1' }, deps);
+  assert.equal(last.done, true);
+  assert.equal(repo.s.calls.filter((c) => c[0] === 'prune').length, 0);
+  assert.match(last.unavailable, /none could be linked to an account/);
+});

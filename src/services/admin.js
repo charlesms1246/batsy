@@ -60,7 +60,7 @@ export async function indexRefreshPage({ cursor, accountId, displayName }, deps 
     const since = incrementalReady && meta?.refreshedAt && !fullDue ? meta.refreshedAt : null;
     let knownNames;
     if (since) knownNames = Object.fromEntries((await repo.listAccounts()).filter((a) => a.name).map((a) => [a.name.toLowerCase(), a.domain]));
-    run = { runId: `run-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`, since, knownNames, pages: 0, rows: 0 };
+    run = { runId: `run-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`, since, knownNames, pages: 0, rows: 0, deals: 0, unmapped: 0, hadDeals: (meta?.deals ?? 0) > 0 };
     await repo.startIndexRun(run.runId);
   }
   const includeBench = Boolean(await repo.getState('includeBenchmark'));
@@ -79,16 +79,28 @@ export async function indexRefreshPage({ cursor, accountId, displayName }, deps 
   }));
   await repo.writeIndexPage(rows, run.runId);
   await repo.recordIndexPage(page.ms ?? 0);
-  run = { ...run, pages: run.pages + 1, rows: run.rows + rows.length };
+  run = {
+    ...run,
+    pages: run.pages + 1,
+    rows: run.rows + rows.length,
+    deals: (run.deals ?? 0) + rows.reduce((n, r) => n + (r.deals?.length ?? 0), 0),
+    unmapped: (run.unmapped ?? 0) + (page.unmapped ?? 0),
+  };
 
   if (page.done) {
-    // A full read replaces the index; an incremental read only adds and updates.
-    if (!run.since && run.rows > 0) {
+    // A full read replaces the index; an incremental read only adds and updates. A full read
+    // that mapped no deals while the index had some is treated as a failed read, not as "no deals".
+    const lostDeals = run.deals === 0 && run.hadDeals;
+    if (lostDeals) console.log(`[index] full read mapped 0 deals (${run.unmapped} unmapped); keeping the existing deals`);
+    if (!run.since && run.rows > 0 && !lostDeals) {
       await repo.pruneIndex(run.runId);
       await repo.setState('lastFullRefresh', new Date().toISOString());
     }
     await repo.finishIndexRun({ accountId, displayName, ownerPath: page.ownerPath ?? cursor?.graph?.ownerPath ?? null });
-    return { cursor: null, done: true, processed: run.rows, pages: run.pages, incremental: Boolean(run.since), unmapped: page.unmapped ?? [] };
+    return {
+      cursor: null, done: true, processed: run.rows, pages: run.pages, incremental: Boolean(run.since), deals: run.deals, unmapped: run.unmapped,
+      ...(lostDeals ? { unavailable: `${UNAVAILABLE}: the graph returned ${run.unmapped} deal(s) but none could be linked to an account; the previous deals are kept` } : {}),
+    };
   }
   return { cursor: { batsy: { ...run, knownNames: run.knownNames }, graph: page.nextCursor }, done: false, processed: run.rows, pages: run.pages };
 }
