@@ -89,7 +89,9 @@ export async function issueCheck({ issueKey, accountId, cloudId }, deps = {}) {
     openDeals: await Promise.all(
       open.map(async (d) => ({ id: d.dealId, name: d.name ?? d.accountName, stage: d.stage, amount: d.amount, currency: d.currency, url: d.url, partnerId: d.partnerId, owner: await person(d.ownerAccountIds?.[0]) })),
     ),
-    closedDeals: deals.filter((d) => d.isClosed).map((d) => ({ id: d.dealId, name: d.name, stage: d.stage, isWon: d.isWon, closedAt: d.closedAt })),
+    closedDeals: await Promise.all(
+      deals.filter((d) => d.isClosed).map(async (d) => ({ id: d.dealId, name: d.name, stage: d.stage, isWon: d.isWon, closedAt: d.closedAt, amount: d.amount, url: d.url, owner: await person(d.ownerAccountIds?.[0]) })),
+    ),
     owner: await person(ownerId),
     otherRegistrations: registrations
       .filter((r) => r.regKey !== reg.regKey)

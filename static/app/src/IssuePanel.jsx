@@ -48,6 +48,7 @@ function Check({ issueKey, stamp }) {
   if (d.isRegistration === false) return <div className="sub gap">Not a partner registration.</div>;
 
   const deals = d.openDeals || [];
+  const all = [...deals, ...(d.closedDeals || [])];
   const others = d.otherRegistrations || [];
   const teams = d.teams || [];
   const [statusLabel, statusTone] = STATUS[d.status] ?? [d.status, ''];
@@ -59,9 +60,9 @@ function Check({ issueKey, stamp }) {
 
     <Section title={d.account?.name || d.domain}>
       <div className="row small sub" style={{ marginBottom: 4 }}>{d.domain}{d.account?.isCustomer && <Lozenge tone="info">Customer</Lozenge>}</div>
-      {deals.length > 0 && <table><thead><tr><th>Open deal</th><th>Stage</th><th className="num">Amount</th><th>Owner</th></tr></thead>
-        <tbody>{deals.map((x) => <tr key={x.id}><td>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.name}</a> : x.name}</td><td>{x.stage}</td><td className="num">{money(x.amount)}</td><td>{who(x.owner)}</td></tr>)}</tbody></table>}
-      {!deals.length && <div className="small sub">No open deal.</div>}
+      {all.length > 0 && <table><thead><tr><th>Deal</th><th>Stage</th><th className="num">Amount</th><th>Owner</th></tr></thead>
+        <tbody>{all.map((x) => <tr key={x.id}><td>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.name}</a> : x.name}</td><td>{x.closedAt ? <Lozenge tone={x.isWon ? 'ok' : 'bad'}>{x.stage}</Lozenge> : x.stage}</td><td className="num">{money(x.amount)}</td><td>{who(x.owner)}</td></tr>)}</tbody></table>}
+      {!all.length && <div className="small sub">No deal in the CRM.</div>}
     </Section>
 
     {others.length > 0 && <Section title="Other registrations">
