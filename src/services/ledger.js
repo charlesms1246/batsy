@@ -68,7 +68,7 @@ export async function recomputeCredits({ accountId } = {}, deps = {}) {
     if (await repo.insertCredit(line, priced, accountId)) {
       result.created += 1;
       await repo.audit({ regKey: reg.regKey, event: 'credited', decision: reg.decision, actor: accountId ?? 'batsy', detail: { dealId: deal.dealId, credit: line.credit, amountSource: amt.amountSource } });
-      await jira.addComment(reg.regKey, `The deal closed won. A ${line.creditType} credit line was recorded for ${line.period}.`, { isPublic: true }).catch(() => null);
+      await jira.addComment(reg.regKey, `The deal closed won. ${line.creditType === "influenced" ? "An" : "A"} ${line.creditType} credit line was recorded for ${line.period}.`, { isPublic: true }).catch(() => null);
     }
   }
   return result;
