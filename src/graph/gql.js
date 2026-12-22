@@ -2,7 +2,7 @@ import api from '@forge/api';
 import { queryKey, QUERIES } from './queries.js';
 
 const FRAGMENTS = {
-  ExternalCustomerOrg: 'id externalId displayName url accountType industry country lastUpdatedAt',
+  ExternalCustomerOrg: 'id externalId displayName url accountType lastUpdatedAt',
   ExternalDeal: 'id externalId displayName description url accountName stage status isClosed dealClosedAt lastUpdatedAt',
   ExternalMessage: 'id externalId description url createdAt',
   ExternalDocument: 'id externalId displayName title url lastUpdatedAt content { text }',
@@ -14,7 +14,11 @@ const FRAGMENTS = {
   ExternalWorker: 'id displayName workerUser { ... on AtlassianUser { accountId name } }',
 };
 
-const selection = (types) => types.map((t) => `... on ${t} { ${FRAGMENTS[t]} }`).join('\n');
+// Fields the graph refused for this client (PII-classified); learned per runtime and left out.
+const refused = new Set();
+const fieldsOf = (t) => FRAGMENTS[t].split(' ').filter((f) => !refused.has(`${t}.${f}`)).join(' ');
+const selection = (types) => types.map((t) => `... on ${t} { ${fieldsOf(t)} }`).join('\n');
+const PII = /Field (\w+)\.(\w+) is classified as PII/;
 
 const buildQuery = (types) => `query batsy_page($queryKey: String!, $queryParams: CypherRequestParams, $after: String) {
   customQuery(queryKey: $queryKey, queryParams: $queryParams, first: 25, after: $after) {
@@ -36,11 +40,16 @@ export async function runPage(name, types, { params, after, env, asUser } = {}) 
   if (!key) return failed(`query ${name} is not registered (${QUERIES[name]?.env ?? name} not set)`);
   const call = asUser ?? ((q, v) => api.asUser().requestTeamworkGraph(q, v));
   let body;
-  try {
-    const res = await call(buildQuery(types), { queryKey: key, queryParams: params, after: after ?? null });
-    body = typeof res?.json === 'function' ? await res.json() : res;
-  } catch (e) {
-    return failed(e?.message ?? String(e));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await call(buildQuery(types), { queryKey: key, queryParams: params, after: after ?? null });
+      body = typeof res?.json === 'function' ? await res.json() : res;
+    } catch (e) {
+      return failed(e?.message ?? String(e));
+    }
+    const pii = (body?.errors ?? []).map((e) => PII.exec(e?.message ?? '')).find(Boolean);
+    if (!pii || attempt >= 5 || refused.has(`${pii[1]}.${pii[2]}`)) break;
+    refused.add(`${pii[1]}.${pii[2]}`);
   }
   const conn = body?.data?.customQuery;
   if (body?.errors?.length || !conn) {
