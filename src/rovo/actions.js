@@ -37,12 +37,14 @@ export async function querySourced({ partnerName, period } = {}, { repo = defaul
   return {
     period: wanted,
     total: summary.total,
+    totalsByCurrency: summary.byCurrency,
     partners: summary.byPartner.map((p) => ({
       partner: p.name,
+      currency: p.currency,
       sourced: p.sourced,
       influenced: p.influenced,
       total: p.total,
-      credits: lines.filter((l) => l.partnerId === p.partnerId).map((l) => ({ ...ref(baseUrl, l.regKey), creditType: l.creditType, credit: l.credit, currency: l.currency, closeDate: l.closeDate })),
+      credits: lines.filter((l) => l.partnerId === p.partnerId && (l.currency || 'USD') === p.currency).map((l) => ({ ...ref(baseUrl, l.regKey), creditType: l.creditType, credit: l.credit, currency: l.currency, closeDate: l.closeDate })),
     })),
     note: lines.length ? undefined : `No credit lines in ${wanted}.`,
   };

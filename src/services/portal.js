@@ -4,7 +4,7 @@ import { normaliseDomain } from '../core/domain.js';
 import { decide, inputsFor, isInWindow } from '../core/verdict.js';
 import { partnerAnswer, assertPartnerSafe, DECISION_MESSAGES } from '../core/partnerSafe.js';
 import { freshness } from '../core/rules.js';
-import { netLines } from '../core/credit.js';
+import { netLines, periodOf } from '../core/credit.js';
 
 const defaults = { repo: realRepo, jira: realJira, now: () => new Date() };
 
@@ -54,7 +54,6 @@ export async function portalCheck({ domain, accountId, actingFor }, deps = {}) {
     decisionDays: rules.decisionDays,
     ownKey: ev.ownKey,
     domain: n.domain,
-    checkToken: `${Date.now().toString(36)}.${ev.verdict === 'DUPLICATE_OWN' ? 'D' : 'C'}`,
   });
   return assertPartnerSafe(res, { decisionDays: rules.decisionDays, ownKeys: ev.ownKey ? [ev.ownKey] : [] });
 }
@@ -106,4 +105,4 @@ export async function portalDetail({ issueKey, accountId }, deps = {}) {
   };
 }
 
-export const currentPeriod = (d = new Date()) => `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
+export const currentPeriod = (d = new Date()) => periodOf(d);

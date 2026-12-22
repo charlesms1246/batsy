@@ -41,14 +41,13 @@ export default function PortalCreate() {
   }, [f.domain, f.actingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ok = !!res && res.valid && res.answerCode !== 'INVALID' && f.customerName.trim() && f.amountBand && f.closeQuarter && !checking;
-  const checkToken = res?.checkToken;
 
   // Keep the host's form state in step with every change.
   useEffect(() => {
     const { domain, customerName, amountBand, closeQuarter, note, actingFor } = f;
-    const vals = { domain, customerName, amountBand, closeQuarter, note, actingFor, checkToken: checkToken || '' };
+    const vals = { domain, customerName, amountBand, closeQuarter, note, actingFor };
     view.submit({ fields: Object.entries(vals).map(([key, value]) => ({ key, value })), isValid: !!ok }).catch(() => {});
-  }, [f, checkToken, ok]);
+  }, [f, ok]);
 
   return (
     <div className="wrap">

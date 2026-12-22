@@ -72,3 +72,13 @@ test('csv escapes quotes, commas and formula prefixes', () => {
   const at = attributionCsv([reg], '2026-Q4');
   assert.match(at.csv, /OPP-1,A,Sourced,REG-31/);
 });
+
+test('totals never add different currencies together', () => {
+  const s = summarise([
+    { partnerId: 'A', creditType: 'sourced', credit: 100, currency: 'USD' },
+    { partnerId: 'A', creditType: 'sourced', credit: 100, currency: 'EUR' },
+  ], {});
+  assert.equal(s.byPartner.length, 2);
+  assert.deepEqual(s.byCurrency, { USD: 100, EUR: 100 });
+  assert.equal(s.total, null);
+});

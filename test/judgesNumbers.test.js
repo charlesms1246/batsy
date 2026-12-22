@@ -124,7 +124,7 @@ test('judge walkthrough numbers', async () => {
   const b1 = await portalCheck({ domain: 'globex.com', accountId: ME, actingFor: 'partner-b' }, deps);
   assert.equal(b1.answerCode, 'NEEDS_REVIEW');
   assert.equal(b1.message, 'Needs review: this account is already in an active sales process. You will hear within 3 business days.');
-  assert.deepEqual(Object.keys(b1).sort(), ['answerCode', 'checkToken', 'domain', 'message', 'valid']);
+  assert.deepEqual(Object.keys(b1).sort(), ['answerCode', 'domain', 'message', 'valid']);
   const b2 = await portalCheck({ domain: 'https://www.Initrode.com/about', accountId: ME, actingFor: 'partner-b' }, deps);
   assert.equal(b2.answerCode, 'NO_CONFLICT');
   assert.equal(b2.domain, 'initrode.com');

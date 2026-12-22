@@ -210,9 +210,10 @@ export async function expireWindows(deps = {}) {
   const rules = await repo.getRules();
   const t = now();
   const result = { reminded: 0, expired: 0 };
+  const creditedKeys = new Set((await repo.listCredits()).filter((c) => c.reversalOf == null).map((c) => c.regKey));
   for (const reg of await repo.listRegistrations({ status: 'accepted' })) {
     if (!reg.protectedUntil) continue;
-    const credited = (await repo.listCredits({ partnerId: reg.partnerId })).some((c) => c.regKey === reg.regKey && c.reversalOf == null);
+    const credited = creditedKeys.has(reg.regKey);
     const msLeft = new Date(reg.protectedUntil) - t;
     if (msLeft <= 0) {
       if (credited) continue;

@@ -38,7 +38,7 @@ export function readPanelFields(value) {
   const src = Array.isArray(value.fields) ? Object.fromEntries(value.fields.map((f) => [f.key, f.value])) : value;
   const pick = (k) => (src[k] == null ? null : typeof src[k] === 'object' && 'value' in src[k] ? src[k].value : src[k]);
   const out = {};
-  for (const k of ['domain', 'customerName', 'amountBand', 'closeQuarter', 'note', 'actingFor', 'checkToken']) out[k] = pick(k);
+  for (const k of ['domain', 'customerName', 'amountBand', 'closeQuarter', 'note', 'actingFor']) out[k] = pick(k);
   return out.domain == null ? null : out;
 }
 
@@ -54,8 +54,9 @@ export function staffFromUser(user) {
   if (user?.accountType !== 'atlassian') return false;
   const roles = user.applicationRoles;
   if (!roles || !Array.isArray(roles.items)) {
-    console.log('[staff] applicationRoles missing from the user response; falling back to accountType');
-    return true;
+    // Fail closed: treating an unknown caller as staff would show them every partner.
+    console.log('[staff] applicationRoles missing from the user response; treating the caller as not staff');
+    return false;
   }
   return roles.items.length > 0;
 }

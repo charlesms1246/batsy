@@ -80,12 +80,16 @@ export function replay({ lines, registrations, dealsById, rules, period }) {
   return { period, linesChecked: stored.size, differences };
 }
 
+// Totals per partner and currency: amounts in different currencies are never added together.
 export function summarise(lines, partnersById = {}) {
   const byPartner = new Map();
   for (const l of lines) {
-    const p = byPartner.get(l.partnerId) ?? {
+    const currency = l.currency || 'USD';
+    const key = `${l.partnerId}|${currency}`;
+    const p = byPartner.get(key) ?? {
       partnerId: l.partnerId,
       name: partnersById[l.partnerId]?.name ?? l.partnerId,
+      currency,
       sourced: 0,
       influenced: 0,
       total: 0,
@@ -94,8 +98,12 @@ export function summarise(lines, partnersById = {}) {
     p[l.creditType] = round2(p[l.creditType] + l.credit);
     p.total = round2(p.total + l.credit);
     p.lines += 1;
-    byPartner.set(l.partnerId, p);
+    byPartner.set(key, p);
   }
   const rows = [...byPartner.values()].sort((a, b) => b.total - a.total);
-  return { byPartner: rows, total: round2(rows.reduce((s, r) => s + r.total, 0)) };
+  const byCurrency = {};
+  for (const r of rows) byCurrency[r.currency] = round2((byCurrency[r.currency] ?? 0) + r.total);
+  const currencies = Object.keys(byCurrency);
+  // A single grand total only makes sense in one currency.
+  return { byPartner: rows, byCurrency, total: currencies.length <= 1 ? (byCurrency[currencies[0]] ?? 0) : null };
 }

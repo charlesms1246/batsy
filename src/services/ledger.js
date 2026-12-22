@@ -96,7 +96,7 @@ export async function ledgerGet({ period } = {}, deps = {}) {
   const periods = [...new Set([currentPeriod(t), ...lines.map((l) => l.period)])].sort().reverse();
   const byPeriodPartner = new Map();
   for (const l of lines) {
-    const key = `${l.period}|${l.partnerId}`;
+    const key = `${l.period}|${l.partnerId}|${l.currency || 'USD'}`;
     const row = byPeriodPartner.get(key) ?? { period: l.period, partner: l.partnerId, partnerName: partners[l.partnerId]?.name ?? l.partnerId, sourced: 0, influenced: 0, total: 0, currency: l.currency, lines: 0 };
     row[l.creditType] = Math.round((row[l.creditType] + l.credit) * 100) / 100;
     row.total = Math.round((row.total + l.credit) * 100) / 100;

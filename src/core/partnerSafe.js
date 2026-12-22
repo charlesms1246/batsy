@@ -41,7 +41,7 @@ export function messageFor(code, { decisionDays, ownKey } = {}) {
 }
 
 // Builds the complete portal response. Nothing else may be added to it.
-export function partnerAnswer({ verdict, stale, decisionDays, ownKey, domain, checkToken }) {
+export function partnerAnswer({ verdict, stale, decisionDays, ownKey, domain }) {
   const answerCode = answerCodeFor(verdict, { stale });
   const out = {
     valid: answerCode !== 'INVALID',
@@ -50,12 +50,11 @@ export function partnerAnswer({ verdict, stale, decisionDays, ownKey, domain, ch
   };
   if (domain && out.valid) out.domain = domain;
   if (answerCode === 'ALREADY_REGISTERED' && ownKey) out.ownKey = ownKey;
-  if (checkToken) out.checkToken = checkToken;
   return out;
 }
 
 // Schema guard applied to every portal resolver response (booster B6).
-const ALLOWED_KEYS = new Set(['valid', 'answerCode', 'message', 'domain', 'ownKey', 'checkToken']);
+const ALLOWED_KEYS = new Set(['valid', 'answerCode', 'message', 'domain', 'ownKey']);
 
 export function assertPartnerSafe(response, { decisionDays, ownKeys = [] } = {}) {
   for (const key of Object.keys(response)) {

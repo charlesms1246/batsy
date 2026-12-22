@@ -93,7 +93,7 @@ test('B6 fuzz: no portalCheck response or error carries a seeded secret', async 
     try { res = await portalCheck({ domain, ...caller }, deps); } catch (e) { scan('error message', String(e.message)); scan('error stack', String(e.stack).split('\n')[0]); continue; }
     scan(`check(${JSON.stringify(domain)}, ${JSON.stringify(caller)})`, res, { allowA: effective(caller) === 'A' });
     const keys = Object.keys(res);
-    assert.ok(keys.every((k) => ['valid', 'answerCode', 'message', 'domain', 'ownKey', 'checkToken'].includes(k)), `keys ${keys}`);
+    assert.ok(keys.every((k) => ['valid', 'answerCode', 'message', 'domain', 'ownKey'].includes(k)), `keys ${keys}`);
     if (res.ownKey) assert.equal(REGS.find((x) => x.regKey === res.ownKey)?.partnerId, effective(caller), 'ownKey must belong to the caller');
     ran++;
   }
