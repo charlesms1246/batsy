@@ -2,6 +2,8 @@
 
 Batsy runs a company's partner (channel) programme on Jira Service Management. Partners register deals on the JSM portal at no cost to them. While they type the customer's web domain, they get an answer drawn from a snapshot of the vendor's CRM and every other partner's registrations. That answer is always one of four fixed sentences, so it never reveals the pipeline or another partner. The CRM data comes from the Teamwork Graph. The partner team decides with a live read of the account, its open deal, the owning account executive, rival registrations and co-sell threads. An accepted registration is protected for a window. When the deal closes in the CRM, the partner's credit line writes itself, with payout and attribution exports.
 
+![Batsy walkthrough: partner check on the portal, the live graph panel on REG-3, and the ledger](docs/batsy_demo.gif)
+
 ## Who it is for
 
 - **Partner managers** at software companies that sell through resellers, referral partners and system integrators. Today they run deal registration with a form, a spreadsheet and email threads.
@@ -56,7 +58,7 @@ There are no outbound calls. The manifest declares no external fetch domains, an
 
 ## Setup (about 10 minutes)
 
-1. **Install** Batsy on a Jira Service Management site with Rovo: use the distribution link from the app's listing, or from a clone run `forge deploy -e production` and `forge install -s <site>.atlassian.net -p Jira -e production`.
+1. **Install** Batsy on a Jira Service Management site with Rovo: use the [installation link](https://developer.atlassian.com/console/install/f0e85eb5-2857-49c8-8e5d-d84723de5edc?signature=AYABePNH%2FKtoZoOdBX%2FX98vyi3YAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBLGVfiKe%2BFPl5pYgD2An%2BnQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDAdp%2BNc0tlDPRHKV3QIBEIA76PBCNdaUFfTfahwcaifK4%2BY7ZtNBcjQvYxZfKvPHvRZuH%2FW799mv6lH5exzrjER37yDuOnZIa6adPHoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHTLf5IPpngHz64%2BCDsVVBiAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMe%2BArTHs4nXp7pW4AAgEQgDu94RUbD9MD%2FWm3rht%2Fq969eDa24rhp2MsatQ7%2F5Bh5zZ44pSWE%2F7JxmbTVaCfjcys4K1%2Fo3%2BZlIZWySgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfxySNZQB7e0ouTspIQWZJ8AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy%2FaesQO6qAMyMx39ACARCAOyTRKCKJ5g858NwSd%2BuK60rxcYq0u%2BdQwqAfiXgDGe4FT8foFZkYhq3tyWFplEYULsrosc7yiieVG2XjAgAAAAAMAAAQAAAAAAAAAAAAAAAAABBNsQCxJ64LrlfvRrBfyyn%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADITbsERi2BLanX8epPvIIjyuowJALIHf1xV3VRET%2Fq1%2FuX3poH4wYIhw%2FoUa7AP7eqAUAvCTqq86n6zKS7DA6TUaaY%3D&product=jira) (Jira), or from a clone run `forge deploy -e production` and `forge install -s <site>.atlassian.net -p Jira -e production`.
 2. **Connect the feed:** Atlassian Administration → Connectors → **Add connector** → "Batsy CRM feed" → name it → **Connect**. This sets up the connection the app writes through; no API can do this click.
 3. **Run setup:** Jira settings → Apps → **Programme** → *Setup & demo* → **Set up the request type**.
    - Setup creates the "Partner Deals" service project (key `REG`) if there is none, and the "Register a deal" request type.
