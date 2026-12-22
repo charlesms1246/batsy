@@ -71,13 +71,19 @@ test('the deal owner comes from the user node accountId, its ARI, or the descrip
   assert.deepEqual(mapDeal({ externalId: 'DL-1' }, { id: 'ari:cloud:identity::user/712020:ef' }).ownerAccountIds, ['712020:ef']);
 });
 
-test('the deal-links diagnostic names linked node types with a sample id', async () => {
-  const { runProbes } = await import('../src/graph/probe.js');
-  const asUser = async (_q, v) => (v.queryKey === 'dl'
-    ? { data: { customQuery: { edges: [{ node: { columns: [{ key: 'd', value: { id: 'n1', data: { __typename: 'ExternalDeal' } } }, { key: 'x', value: { id: 'ari:cloud:identity::user/1', data: { __typename: 'AtlassianUser' } } }] } }], pageInfo: {} } } }
-    : { errors: [{ message: 'not here' }] });
-  const probes = await runProbes({}, { env: { TWG_QUERY_DEAL_LINKS: 'dl' }, asUser });
-  const d3 = probes.find((p) => p.name === 'D3: deal links');
-  assert.equal(d3.ok, true);
-  assert.equal(d3.detail, 'AtlassianUser ×1 (ari:cloud:identity::user/1)');
+test('messages fall back to a whole-word issue-key match when the mention relationship gives nothing', async () => {
+  const { readMessages } = await import('../src/graph/read.js');
+  const asUser = async (_q, v) => (v.queryKey === 'm'
+    ? page('m', [])
+    : page('m', [{ externalId: 'msg-1', description: 'Partner A shared the intro, tracking it in REG-1.' }, { externalId: 'msg-2', description: 'see REG-12' }, { externalId: 'msg-3', description: 'nothing' }]));
+  const env = { TWG_QUERY_MESSAGES: 'm', TWG_QUERY_MESSAGES_ALL: 'all' };
+  const r = await readMessages({ issueAri: 'ari:x', issueKey: 'REG-1' }, { env, asUser });
+  assert.deepEqual(r.items.map((m) => [m.id, m.matchedBy]), [['msg-1', 'issue key in text']]);
+  // Typed hits win and carry no fallback label.
+  const typed = await readMessages({ issueAri: 'ari:x', issueKey: 'REG-1' }, { env, asUser: async () => page('m', [{ externalId: 'msg-9', description: 'x' }]) });
+  assert.deepEqual(typed.items.map((m) => [m.id, m.matchedBy]), [['msg-9', undefined]]);
+  // Without the fallback query the typed result (empty) stands.
+  const none = await readMessages({ issueAri: 'ari:x', issueKey: 'REG-1' }, { env: { TWG_QUERY_MESSAGES: 'm' }, asUser });
+  assert.equal(none.items.length, 0);
+  assert.match(none.error, /messagesAll is not registered/);
 });

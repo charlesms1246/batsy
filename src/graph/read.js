@@ -171,18 +171,36 @@ export function mapMessage(node) {
 }
 
 // J1: messages that mention a Jira issue (needs the issue's ARI).
-export async function readMessages({ issueAri }, deps = {}) {
-  if (!issueAri) return { items: [], error: 'issueAri missing' };
+export const BY_KEY_IN_TEXT = 'issue key in text';
+const keyPattern = (key) => new RegExp(`\\b${String(key).replace(/[^A-Za-z0-9-]/g, '')}\\b`);
+
+async function pages(name, opts, deps, map) {
   const items = [];
   let after = null;
   for (let i = 0; i < MAX_SCAN_PAGES; i++) {
-    const page = await runPage('messages', ['ExternalMessage'], { params: { issueAri }, after, ...deps });
+    const page = await runPage(name, ['ExternalMessage'], { ...opts, after, ...deps });
     if (page.error) return { items, error: page.error };
-    items.push(...page.rows.map((r) => mapMessage(r.m)));
+    items.push(...page.rows.map(map).filter(Boolean));
     if (!page.hasNextPage) break;
     after = page.endCursor;
   }
   return { items };
+}
+
+// Messages about one issue: the typed mention relationship first. When that yields nothing,
+// every message is scanned for the issue key as a whole word, and each hit says so.
+export async function readMessages({ issueAri, issueKey }, deps = {}) {
+  const typed = issueAri
+    ? await pages('messages', { params: { issueAri } }, deps, (r) => mapMessage(r.m))
+    : { items: [], error: 'issueAri missing' };
+  if (typed.items.length || !issueKey) return typed;
+  const re = keyPattern(issueKey);
+  const scanned = await pages('messagesAll', {}, deps, (r) => {
+    const m = mapMessage(r.m);
+    return re.test(m.text) ? { ...m, matchedBy: BY_KEY_IN_TEXT } : null;
+  });
+  if (scanned.error) return { items: [], error: typed.error ?? scanned.error };
+  return scanned;
 }
 
 export function mapAgreement(node) {
@@ -219,7 +237,7 @@ export async function issueLive({ domain, issueKey, issueAri, accountName, partn
     return dealDomain(x, names) === d.domain ? x : null;
   });
   const deals = mergeDeals(dealScan.items);
-  const [messages, agreements] = await Promise.all([readMessages({ issueAri }, deps), readAgreements({ partnerId }, deps)]);
+  const [messages, agreements] = await Promise.all([readMessages({ issueAri, issueKey }, deps), readAgreements({ partnerId }, deps)]);
   return {
     account: account ?? (name ? { domain: d.domain, accountName: name } : null),
     deals,

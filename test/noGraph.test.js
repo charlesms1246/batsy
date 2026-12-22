@@ -42,7 +42,7 @@ test('the issue panel works from SQL and says why the graph is not read', async 
 
 test('graph status reports every probe failing with the reason, without throwing', async () => {
   const out = await graphStatus({ accountId: 'ae-1', cloudId: 'c1' }, world());
-  assert.equal(out.probes.length, 14);
+  assert.equal(out.probes.length, 11);
   assert.ok(out.probes.every((p) => !p.ok));
   assert.match(out.unavailable, /^graph read unavailable: query \w+ is not registered/);
 });

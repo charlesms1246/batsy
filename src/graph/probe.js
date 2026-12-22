@@ -1,5 +1,5 @@
 import { runPage } from './gql.js';
-import { mapDeal, mapOrg, mapMessage, mapAgreement } from './read.js';
+import { mapDeal, mapOrg, mapMessage, mapAgreement, readMessages, BY_KEY_IN_TEXT } from './read.js';
 import { getConnection } from './state.js';
 import { dealCalls, managerOf, ticketCount, issueLooms, calendarEvidence } from './extras.js';
 
@@ -18,26 +18,8 @@ const fromPage = (page, okWhen = (p) => p.rows.length > 0, detail = '') =>
     ? { ok: false, rows: 0, detail: page.error }
     : { ok: okWhen(page), rows: page.rows.length, detail };
 
-// Linked node types with a sample id each, e.g. "JiraIssue ×5 (ari:cloud:jira:…)".
-function linkSummary(rows) {
-  const by = new Map();
-  for (const r of rows) {
-    const t = r.x?.__typename ?? 'unknown';
-    if (!by.has(t)) by.set(t, { n: 0, id: r.x?.id ?? r.x?._nodeId ?? null });
-    by.get(t).n += 1;
-  }
-  return [...by].map(([t, v]) => `${t} ×${v.n} (${String(v.id).slice(0, 60)})`).join('; ') || 'no links';
-}
-
-// Diagnostic probes run only when their query is registered.
-const diag = (name, query, types, summary, deps) =>
-  timed(name, async () => {
-    const p = await runPage(query, types, deps);
-    return p.error ? { ok: false, rows: 0, detail: p.error } : { ok: p.rows.length > 0, rows: p.rows.length, detail: summary(p.rows) };
-  });
-
 // B4 probe set, one first page each, so the admin can see which reads work on this site.
-export function runProbes({ issueAri, userAri, dealAri, accountName } = {}, deps = {}) {
+export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } = {}, deps = {}) {
   const extra = (name, fn) => timed(name, async () => {
     const r = await fn();
     return { ok: r.available, rows: r.available ? 1 : 0, detail: r.reason ?? 'readable' };
@@ -68,7 +50,12 @@ export function runProbes({ issueAri, userAri, dealAri, accountName } = {}, deps
     timed('J1: message mentions issue', async () => {
       if (!issueAri) return { ok: false, rows: 0, detail: 'no issue to test against' };
       const p = await runPage('messages', ['ExternalMessage'], { params: { issueAri }, ...deps });
-      return fromPage(p, undefined, p.rows[0] ? mapMessage(p.rows[0].m).text.slice(0, 60) : `no rows for ${issueAri}`);
+      if (p.error || p.rows.length) return fromPage(p, undefined, p.rows[0] ? mapMessage(p.rows[0].m).text.slice(0, 60) : '');
+      // The relationship gave nothing: report what the issue-key text match finds instead.
+      const r = issueKey ? await readMessages({ issueAri, issueKey }, deps) : { items: [] };
+      return r.items.length
+        ? { ok: true, rows: r.items.length, detail: `0 via mention relationship; ${r.items.length} matched by ${BY_KEY_IN_TEXT} (${issueKey})` }
+        : { ok: false, rows: 0, detail: `no rows for ${issueAri}${r.error ? `; fallback: ${r.error}` : issueKey ? `; no message text names ${issueKey}` : ''}` };
     }),
     extra('J3: calls on a deal', async () => {
       // The deal's graph id is not stored in SQL, so take one from a live read when none is given.
@@ -79,9 +66,6 @@ export function runProbes({ issueAri, userAri, dealAri, accountName } = {}, deps
     extra('N2: support tickets', () => ticketCount({ accountName }, deps)),
     extra('N3: Loom on the issue', () => issueLooms({ issueAri }, deps)),
     extra('J4: calendar evidence', () => calendarEvidence({ userAri, windowStart: '2000-01-01', windowEnd: '2000-01-02' }, deps)),
-    diag('D1: all messages', 'messagesAll', ['ExternalMessage'], (rows) => `${rows.length} messages; first: ${rows[0]?.m?.description?.slice(0, 50) ?? '-'}`, deps),
-    diag('D2: message links', 'messageLinks', ['ExternalMessage'], linkSummary, deps),
-    diag('D3: deal links', 'dealLinks', ['ExternalDeal', 'AtlassianUser'], linkSummary, deps),
     timed('J2: agreement document', async () => {
       const p = await runPage('documents', ['ExternalDocument'], deps);
       const n = p.rows.filter((r) => mapAgreement(r.d)).length;

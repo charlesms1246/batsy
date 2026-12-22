@@ -359,9 +359,12 @@ export async function connectorStatus(_args, deps = {}) {
 export async function graphStatus({ accountId, cloudId }, deps = {}) {
   const { repo } = { ...defaults, ...deps };
   const regs = await repo.listRegistrations();
-  const reg = regs.at(-1);
+  // The demo messages mention the seeded registration, so probe with it when there is one.
+  const demoKey = (await repo.getState('demo'))?.earlierKey;
+  const reg = regs.find((r) => r.regKey === demoKey) ?? regs.at(-1);
   const deal = (await repo.listDeals()).find((d) => d.graphId) ?? null;
   const probes = await runProbes({
+    issueKey: reg?.regKey,
     issueAri: reg?.issueId && cloudId ? `ari:cloud:jira:${cloudId}:issue/${reg.issueId}` : undefined,
     userAri: accountId ? `ari:cloud:identity::user/${accountId}` : undefined,
     dealAri: deal?.graphId,

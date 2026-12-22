@@ -71,7 +71,7 @@ function Check({ issueKey, stamp }) {
       {others.length ? <table><tbody>{others.map((o) => <tr key={o.key}><td>{o.key}</td><td>{o.partner}</td><td><Lozenge>{o.status}</Lozenge></td><td className="sub">{fmtDate(o.at)}</td></tr>)}</tbody></table> : <div className="sub">None.</div>}
     </Section>
     <Section title={`Teams messages (${teams.length})`}>
-      {teams.length ? teams.map((m, i) => <div key={i} className="small" style={{ marginBottom: 6 }}><strong>{m.author}</strong> <span className="sub">{fmtDate(m.at)}</span><div>{m.text}</div></div>) : <div className="sub">No threads mention this request.</div>}
+      {teams.length ? teams.map((m, i) => <div key={i} className="small" style={{ marginBottom: 6 }}><strong>{m.author}</strong> <span className="sub">{fmtDate(m.at)}{m.matchedBy ? ` · matched by ${m.matchedBy}` : ''}</span><div>{m.text}</div></div>) : <div className="sub">No threads mention this request.</div>}
     </Section>
     {(d.possibleMatches?.length > 0 || d.overlaps?.length > 0) && <Section title="Internal possible matches">
       {d.possibleMatches?.map((m) => <div key={m.domain} className="row small"><strong>{m.name}</strong><span className="sub">{m.domain}</span><Lozenge tone={m.score >= 0.8 ? 'warn' : ''}>{Math.round(m.score * 100)}% match</Lozenge></div>)}

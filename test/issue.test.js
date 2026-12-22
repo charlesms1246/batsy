@@ -28,7 +28,7 @@ test('the panel maps the live read: deals keep amount and owner from the index, 
   assert.equal(out.openDeals[0].amount, 72000);
   assert.equal(out.openDeals[0].owner.name, 'Ann AE');
   assert.equal(out.openDeals[0].owner.isYou, true);
-  assert.deepEqual(out.teams, [{ author: 'Teams', at: '2026-07-02T00:00:00Z', text: 'see REG-1', url: 'mu' }]);
+  assert.deepEqual(out.teams, [{ author: 'Teams', at: '2026-07-02T00:00:00Z', text: 'see REG-1', url: 'mu', matchedBy: null }]);
   assert.deepEqual(out.agreement, { signedAt: '2026-03-04T12:00:00Z', label: 'Partner Agreement', url: 'au' });
   assert.equal(out.liveVerdict, 'CONFLICT_DEAL');
   assert.equal(out.diff.changed, false);

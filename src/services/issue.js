@@ -94,7 +94,7 @@ export async function issueCheck({ issueKey, accountId, cloudId }, deps = {}) {
     otherRegistrations: registrations
       .filter((r) => r.regKey !== reg.regKey)
       .map((r) => ({ key: r.regKey, partner: partners[r.partnerId]?.name ?? r.partnerId, status: r.status, at: r.createdAt, protectedUntil: r.protectedUntil })),
-    teams: liveOk ? (liveRead.messages ?? []).map((m) => ({ author: m.author ?? 'Teams', at: m.createdAt, text: m.text, url: m.url })) : [],
+    teams: liveOk ? (liveRead.messages ?? []).map((m) => ({ author: m.author ?? 'Teams', at: m.createdAt, text: m.text, url: m.url, matchedBy: m.matchedBy ?? null })) : [],
     agreement: agreement ? { signedAt: agreement.signedAt ?? agreement.lastUpdatedAt ?? null, label: agreement.title ?? agreement.label ?? `partner:${reg.partnerId}`, url: agreement.url ?? null } : null,
     verdict: reg.verdict,
     liveVerdict: verdictNow,
