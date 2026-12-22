@@ -1,6 +1,6 @@
 import { normaliseDomain } from '../core/domain.js';
 import { runPage } from './gql.js';
-import { PARTNER_TOKEN } from './objects.js';
+import { PARTNER_TOKEN, ACCOUNT_TOKEN } from './objects.js';
 import { isBenchDomain, isBenchDeal } from './bench.js';
 
 const CRM_HOST = /salesforce|force\.com|hubspot|pipedrive|zoho|crm\./i;
@@ -57,6 +57,7 @@ export function mapDeal(node, ownerNode) {
     name: node.displayName ?? null,
     url: node.url ?? null,
     accountName: node.accountName ?? null,
+    domain: domainFrom(node.description?.match(ACCOUNT_TOKEN)?.[1]),
     stage,
     isClosed: !!isClosed,
     isWon: !!isWon,
@@ -68,6 +69,9 @@ export function mapDeal(node, ownerNode) {
     lastUpdatedAt: node.lastUpdatedAt ?? null,
   };
 }
+
+// A deal's account: the acct:<domain> token, else its account name when the graph exposes it.
+const dealDomain = (d, nameToDomain) => d.domain ?? nameToDomain[d.accountName?.toLowerCase()] ?? null;
 
 // Folds the deal rows (one per deal-owner pair) into one entry per deal.
 export function mergeDeals(deals) {
@@ -84,10 +88,10 @@ export function groupByDomain(deals, nameToDomain) {
   const rows = new Map();
   let unmapped = 0;
   for (const d of mergeDeals(deals)) {
-    const domain = nameToDomain[d.accountName?.toLowerCase()] ?? null;
+    const domain = dealDomain(d, nameToDomain);
     if (!domain) { unmapped++; continue; }
     if (!rows.has(domain)) rows.set(domain, { domain, accountId: null, accountName: d.accountName, accountType: null, status: null, isCustomer: null, deals: [] });
-    const { accountName: _drop, ...deal } = d;
+    const { accountName: _drop, domain: _d, ...deal } = d;
     rows.get(domain).deals.push(deal);
   }
   return { rows: [...rows.values()], unmapped };
@@ -145,7 +149,7 @@ export async function readIndexPage({ cursor, since, knownNames, skipBench } = {
   const { rows, unmapped } = groupByDomain(deals, c.names);
   if (unmapped || !page.rows.length) console.log(`[graph] deal page: ${page.rows.length} rows, ${unmapped} without a known account`, deals.slice(0, 2).map((d) => ({ id: d.dealId, accountName: d.accountName })));
   const nextCursor = page.hasNextPage ? { ...c, after: page.endCursor, ownerPath } : null;
-  return { rows, nextCursor, done: !page.hasNextPage, ownerPath, unmapped, ms: Date.now() - t0 };
+  return { rows, nextCursor, done: !page.hasNextPage, ownerPath, unmapped, dealsRead: deals.length, ms: Date.now() - t0 };
 }
 
 async function scan(name, types, deps, keep) {
@@ -209,12 +213,11 @@ export async function issueLive({ domain, issueKey, issueAri, accountName, partn
     name = account?.accountName;
     orgError = orgs.error ?? null;
   }
-  const dealScan = name
-    ? await scan('dealsWithOwners', DEAL_TYPES, deps, (r) => {
-        const x = mapDeal(r.d, r.u);
-        return x.accountName?.toLowerCase() === name.toLowerCase() ? x : null;
-      })
-    : { items: [] };
+  const names = name ? { [name.toLowerCase()]: d.domain } : {};
+  const dealScan = await scan('dealsWithOwners', DEAL_TYPES, deps, (r) => {
+    const x = mapDeal(r.d, r.u);
+    return dealDomain(x, names) === d.domain ? x : null;
+  });
   const deals = mergeDeals(dealScan.items);
   const [messages, agreements] = await Promise.all([readMessages({ issueAri }, deps), readAgreements({ partnerId }, deps)]);
   return {
