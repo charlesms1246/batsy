@@ -47,6 +47,8 @@ export function partnerOf(node) {
 }
 
 export function mapDeal(node, ownerNode) {
+  // A row can come back without the deal column (for example, a row the graph withheld).
+  if (!node) return null;
   const stage = node.stage ?? null;
   const isClosed = node.isClosed ?? /^closed|won|lost/i.test(`${stage} ${node.status}`);
   const isWon = isClosed && (/^won$/i.test(node.status ?? '') || /won/i.test(stage ?? ''));
@@ -145,7 +147,7 @@ export async function readIndexPage({ cursor, since, knownNames, skipBench } = {
   }
   if (page.error) return { rows: [], nextCursor: null, done: true, error: page.error, ms: Date.now() - t0 };
   if (c.ownerPath !== ownerPath) console.log('[graph] owner path used:', ownerPath);
-  const deals = page.rows.map((r) => mapDeal(r.d, r.u)).filter((d) => !(skipBench && isBenchDeal(d.dealId)));
+  const deals = page.rows.map((r) => mapDeal(r.d, r.u)).filter((d) => d && !(skipBench && isBenchDeal(d.dealId)));
   const { rows, unmapped } = groupByDomain(deals, c.names);
   if (unmapped || !page.rows.length) console.log(`[graph] deal page: ${page.rows.length} rows, ${unmapped} without a known account`, deals.slice(0, 2).map((d) => ({ id: d.dealId, accountName: d.accountName })));
   const nextCursor = page.hasNextPage ? { ...c, after: page.endCursor, ownerPath } : null;
@@ -234,7 +236,7 @@ export async function issueLive({ domain, issueKey, issueAri, accountName, partn
   const names = name ? { [name.toLowerCase()]: d.domain } : {};
   const dealScan = await scan('dealsWithOwners', DEAL_TYPES, deps, (r) => {
     const x = mapDeal(r.d, r.u);
-    return dealDomain(x, names) === d.domain ? x : null;
+    return x && dealDomain(x, names) === d.domain ? x : null;
   });
   const deals = mergeDeals(dealScan.items);
   const [messages, agreements] = await Promise.all([readMessages({ issueAri, issueKey }, deps), readAgreements({ partnerId }, deps)]);

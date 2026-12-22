@@ -27,12 +27,12 @@ export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } 
   return Promise.all([
     timed('A: deals readable', async () => {
       const p = await runPage('deals', ['ExternalDeal'], deps);
-      return fromPage(p, (x) => x.rows.length > 0, p.rows[0] ? `first stage: ${mapDeal(p.rows[0].d).stage}` : 'no deals');
+      return fromPage(p, (x) => x.rows.length > 0, p.rows[0]?.d ? `first stage: ${mapDeal(p.rows[0].d).stage}` : 'no deals');
     }),
     timed("A': owner via owns-deals", async () => {
       const p = await runPage('dealsWithOwners', ['ExternalDeal', 'AtlassianUser'], deps);
       const viaEdge = p.rows.filter((r) => r.u).length;
-      const owned = p.rows.filter((r) => mapDeal(r.d, r.u).ownerAccountIds.length).length;
+      const owned = p.rows.filter((r) => mapDeal(r.d, r.u)?.ownerAccountIds.length).length;
       const u = p.rows.find((r) => r.u)?.u;
       const sample = u ? ` · sample user ${u.__typename} id=${String(u.id ?? u._nodeId).slice(0, 40)} accountId=${u.accountId ?? 'none'}` : '';
       return fromPage(p, () => owned > 0, `${owned} of ${p.rows.length} deals have an owner (${viaEdge} via owns-deals edge, rest via description token)${sample}`);
@@ -44,7 +44,7 @@ export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } 
     }),
     timed('E: partner field readable', async () => {
       const p = await runPage('deals', ['ExternalDeal'], deps);
-      const n = p.rows.filter((r) => mapDeal(r.d).partnerId).length;
+      const n = p.rows.filter((r) => mapDeal(r.d)?.partnerId).length;
       return fromPage(p, () => n > 0, `${n} deals carry a partner`);
     }),
     timed('J1: message mentions issue', async () => {

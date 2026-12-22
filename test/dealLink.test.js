@@ -87,3 +87,8 @@ test('messages fall back to a whole-word issue-key match when the mention relati
   assert.equal(none.items.length, 0);
   assert.match(none.error, /messagesAll is not registered/);
 });
+
+test('rows without a deal column are skipped, not fatal', async () => {
+  const { mapDeal } = await import('../src/graph/read.js');
+  assert.equal(mapDeal(undefined, { id: 'u' }), null);
+});
