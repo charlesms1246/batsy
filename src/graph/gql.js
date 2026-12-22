@@ -65,5 +65,7 @@ export async function runPage(name, types, { params, after, env, asUser } = {}) 
     for (const c of edge.node.columns) if (c.value?.data) row[c.key] = { _nodeId: c.value.id ?? null, ...c.value.data };
     return row;
   });
+  const bare = conn.edges.flatMap((e) => e.node.columns).find((c) => !c.value?.data || Object.keys(c.value.data).length <= 1);
+  if (bare) console.log(`[graph] ${name}: column without node data`, JSON.stringify(bare).slice(0, 400), JSON.stringify(body?.extensions ?? null).slice(0, 300));
   return { rows, hasNextPage: !!conn.pageInfo?.hasNextPage, endCursor: conn.pageInfo?.endCursor ?? null };
 }
