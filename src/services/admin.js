@@ -158,8 +158,18 @@ export const REQUEST_TYPE_NAME = 'Register a deal';
 export async function setupRequestType({ accountId }, deps = {}) {
   const { jira } = { ...defaults, ...deps };
   await requireStaff(jira, accountId);
-  const desk = await serviceDesk(jira);
-  if (!desk) return { ok: false, message: 'No Jira Service Management project found. Create a service project (for example "Partner Deals", key REG), then run setup again.' };
+  let desk = await serviceDesk(jira);
+  let projectCreated = false;
+  if (!desk) {
+    try {
+      await jira.createServiceProject({ key: 'REG', name: 'Partner Deals', leadAccountId: accountId });
+      projectCreated = true;
+      desk = await serviceDesk(jira);
+    } catch (e) {
+      return { ok: false, message: `No Jira Service Management project found and one could not be created (${e.message}). Create a service project named "Partner Deals" with key REG, then run setup again.` };
+    }
+    if (!desk) return { ok: false, message: 'The Partner Deals project was created but is not yet visible as a service project. Run setup again in a minute.' };
+  }
   const types = await jira.listRequestTypes(desk.id);
   let rt = types.find((t) => t.name === REQUEST_TYPE_NAME);
   let created = false;
@@ -180,12 +190,13 @@ export async function setupRequestType({ accountId }, deps = {}) {
   return {
     ok: true,
     created,
+    projectCreated,
     serviceDesk: desk,
     requestTypeId: rt.id,
     inPortal,
-    message: inPortal
+    message: (projectCreated ? `Created the "${desk.projectName}" service project (${desk.projectKey}). ` : '') + (inPortal
       ? `"${REQUEST_TYPE_NAME}" is ready on the ${desk.projectName} portal.`
-      : `"${REQUEST_TYPE_NAME}" exists in ${desk.projectName}. One step remains: Project settings → Request types → ${REQUEST_TYPE_NAME} → add it to a portal group, so partners can see it.`,
+      : `"${REQUEST_TYPE_NAME}" exists in ${desk.projectName}. One step remains: Project settings → Request types → ${REQUEST_TYPE_NAME} → add it to a portal group, so partners can see it.`),
   };
 }
 

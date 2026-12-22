@@ -13,10 +13,20 @@ const Resolver = ResolverModule.default ?? ResolverModule;
 const resolver = new Resolver();
 const ctx = (req) => ({ accountId: req.context.accountId ?? null, cloudId: req.context.cloudId ?? null });
 
+// The first call after install can arrive before the queued migration has run.
+const missingTable = (e) => /doesn't exist|no such table|Unknown table/i.test(e?.message ?? '');
+
 const define = (name, fn) =>
   resolver.define(name, async (req) => {
     try {
-      return await fn(req.payload ?? {}, ctx(req), req);
+      try {
+        return await fn(req.payload ?? {}, ctx(req), req);
+      } catch (e) {
+        if (!missingTable(e)) throw e;
+        console.log('[migration] tables missing; applying now');
+        await migrations.run();
+        return await fn(req.payload ?? {}, ctx(req), req);
+      }
     } catch (e) {
       console.log(`[resolver] ${name} failed:`, e.message);
       throw new Error(e.message);

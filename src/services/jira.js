@@ -177,3 +177,22 @@ export async function createIssue({ projectKey, issueTypeId, summary, descriptio
   };
   return call(await asApp(route`/rest/api/3/issue`, json('POST', body)), 'Create issue');
 }
+
+// Creates a service project for partner registrations. Template keys differ across
+// editions, so the known service templates are tried in turn.
+const SERVICE_TEMPLATES = [
+  'com.atlassian.servicedesk:simplified-general-service-desk-business',
+  'com.atlassian.servicedesk:simplified-external-service-desk',
+  'com.atlassian.servicedesk:simplified-general-service-desk',
+  'com.atlassian.servicedesk:simplified-it-service-management',
+];
+
+export async function createServiceProject({ key, name, leadAccountId }) {
+  const errors = [];
+  for (const projectTemplateKey of SERVICE_TEMPLATES) {
+    const res = await asApp(route`/rest/api/3/project`, json('POST', { key, name, projectTypeKey: 'service_desk', projectTemplateKey, leadAccountId }));
+    if (res.ok) return { ...(await res.json()), projectTemplateKey };
+    errors.push(`${projectTemplateKey.split(':')[1]}: ${res.status} ${(await res.text()).slice(0, 160)}`);
+  }
+  throw new Error(`Could not create the service project. ${errors.join(' | ')}`);
+}
