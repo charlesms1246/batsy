@@ -42,17 +42,27 @@ export function readPanelFields(value) {
   return out.domain == null ? null : out;
 }
 
-export async function getUser(accountId) {
-  const res = await asApp(route`/rest/api/3/user?accountId=${accountId}`);
+export async function getUser(accountId, expand) {
+  const res = await asApp(expand ? route`/rest/api/3/user?accountId=${accountId}&expand=${expand}` : route`/rest/api/3/user?accountId=${accountId}`);
   if (res.status === 404) return null;
   return call(res, 'Get user');
 }
 
-// Portal customers have accountType "customer"; staff accounts are "atlassian".
+// Staff hold a product licence on this site. accountType alone is not enough: a portal
+// customer who signed up for an Atlassian account elsewhere also has type "atlassian".
+export function staffFromUser(user) {
+  if (user?.accountType !== 'atlassian') return false;
+  const roles = user.applicationRoles;
+  if (!roles || !Array.isArray(roles.items)) {
+    console.log('[staff] applicationRoles missing from the user response; falling back to accountType');
+    return true;
+  }
+  return roles.items.length > 0;
+}
+
 export async function isStaff(accountId) {
   if (!accountId) return false;
-  const user = await getUser(accountId).catch(() => null);
-  return user?.accountType === 'atlassian';
+  return staffFromUser(await getUser(accountId, 'applicationRoles').catch(() => null));
 }
 
 export async function organizationsOf(accountId) {

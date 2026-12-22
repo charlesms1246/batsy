@@ -88,6 +88,7 @@ const dealRow = (r) => ({
   ownerAccountIds: json(r.owner_account_ids, []),
   partnerId: r.partner_id,
   url: r.url,
+  graphId: r.graph_id ?? null,
   amountSource: r.amount_source,
   lastUpdatedAt: fromSqlDate(r.last_updated_at),
 });
@@ -119,12 +120,12 @@ export async function writeIndexPage(rows, runId, source = 'graph') {
 
 export async function upsertDeal(d, runId = null, at = nowSql()) {
   await q(
-    `INSERT INTO crm_deals (deal_id, domain, account_name, name, stage, is_closed, is_won, closed_at, amount, currency, owner_account_ids, partner_id, url, amount_source, last_updated_at, refresh_run, refreshed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO crm_deals (deal_id, domain, account_name, name, stage, is_closed, is_won, closed_at, amount, currency, owner_account_ids, partner_id, url, amount_source, last_updated_at, refresh_run, refreshed_at, graph_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE domain = COALESCE(VALUES(domain), domain), account_name = VALUES(account_name), name = VALUES(name), stage = VALUES(stage),
        is_closed = VALUES(is_closed), is_won = VALUES(is_won), closed_at = VALUES(closed_at), amount = VALUES(amount), currency = VALUES(currency),
        owner_account_ids = VALUES(owner_account_ids), partner_id = VALUES(partner_id), url = VALUES(url), amount_source = VALUES(amount_source), last_updated_at = VALUES(last_updated_at),
-       refresh_run = COALESCE(VALUES(refresh_run), refresh_run), refreshed_at = VALUES(refreshed_at)`,
+       refresh_run = COALESCE(VALUES(refresh_run), refresh_run), refreshed_at = VALUES(refreshed_at), graph_id = COALESCE(VALUES(graph_id), graph_id)`,
     d.dealId,
     d.domain ?? null,
     d.accountName ?? null,
@@ -142,6 +143,7 @@ export async function upsertDeal(d, runId = null, at = nowSql()) {
     toSqlDate(d.lastUpdatedAt),
     runId,
     at,
+    d.graphId ?? null,
   );
 }
 

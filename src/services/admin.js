@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { webTrigger } from '@forge/api';
 import * as realRepo from '../db/repo.js';
 import * as realJira from './jira.js';
@@ -389,8 +389,11 @@ export async function rotatePushSecret({ accountId }, deps = {}) {
 const safeEqual = (a, b) => {
   const x = createHash('sha256').update(String(a)).digest();
   const y = createHash('sha256').update(String(b)).digest();
-  return x.equals(y);
+  return timingSafeEqual(x, y);
 };
+
+// Web trigger bodies above this size are refused before parsing.
+export const MAX_PUSH_BYTES = 1_000_000;
 
 // Shared by the static web trigger. Returns an output key from the manifest.
 export async function handlePush(request, deps = {}) {
@@ -405,6 +408,7 @@ export async function handlePush(request, deps = {}) {
   const connection = await getConnection(repo);
   if (!connection?.connectionId) return 'bad-request';
   const type = String(header('content-type') ?? '');
+  if (typeof request.body === 'string' && Buffer.byteLength(request.body) > MAX_PUSH_BYTES) return 'bad-request';
   const installer = (await getInstaller(repo))?.accountId ?? null;
   const { push = pushCrmChange, hubspot = pushHubspot, csv = graphImportCsv } = deps;
   try {
@@ -468,7 +472,7 @@ export async function mdfSubmit({ activity, amount, currency, proofText, account
   const orgs = await jira.organizationsOf(accountId);
   const partner = await repo.partnerByOrgIds(orgs.map((o) => o.id));
   if (!partner) throw new Error('Your account is not in a partner organisation');
-  if (!activity?.trim() || !(Number(amount) > 0)) throw new Error('Activity and a positive amount are required');
+  if (!activity?.trim() || !(Number(amount) > 0) || !(Number(amount) < 1e9)) throw new Error('Activity and a positive amount are required');
   const claimKey = `MDF-${await repo.nextMdfNumber()}`;
   let proofDocumentId = null;
   const connection = await getConnection();

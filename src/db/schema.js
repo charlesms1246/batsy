@@ -216,6 +216,7 @@ const TABLES = [
       written_at DATETIME(3)
     )`,
   ],
+  ['v015_crm_deals_graph_id', 'ALTER TABLE crm_deals ADD COLUMN graph_id VARCHAR(255)'],
 ];
 
 let runner = migrationRunner;

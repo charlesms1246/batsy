@@ -87,9 +87,10 @@ export async function intake(issueKey, deps = {}) {
     createdAt: at,
   };
   await repo.insertRegistration(reg);
+  // Portal customers can read their own request's properties over REST, so only the
+  // partner-safe answer goes here; the internal verdict stays in SQL.
   await jira.setIssueProperty(issueKey, jira.VERDICT_PROPERTY_KEY, {
     domain: reg.domain,
-    verdict: reg.verdict,
     answerCode: reg.answerCode,
     indexAgeMinutes: reg.indexAgeMinutes,
   });

@@ -87,7 +87,7 @@ export function csvToObjects(text, now = Date.now) {
   const [head, ...body] = parseCsv(text);
   const idx = Object.fromEntries(HEADERS.map((h) => [h, (head ?? []).findIndex((x) => x.trim().toLowerCase() === h.toLowerCase())]));
   const missing = HEADERS.filter((h) => ['Account Name', 'Domain', 'Deal Id', 'Deal Name', 'Stage'].includes(h) && idx[h] < 0);
-  if (missing.length) return { objects: [], errors: [{ row: 1, error: `missing columns: ${missing.join(', ')}` }], accounts: 0, deals: 0 };
+  if (missing.length) return { objects: [], errors: [{ row: 1, error: `missing columns: ${missing.join(', ')}` }], accounts: 0, deals: 0, dealRows: [] };
   const at = new Date(now()).toISOString();
   const get = (r, h) => (idx[h] >= 0 ? (r[idx[h]] ?? '').trim() : '');
   const accounts = new Map();
@@ -103,7 +103,7 @@ export function csvToObjects(text, now = Date.now) {
     const type = get(r, 'Account Type') || 'Prospect';
     accounts.set(d.domain, { domain: d.domain, name: get(r, 'Account Name') || d.domain, createdAt: at, accountType: type, industry: null });
     deals.push({
-      dealId: get(r, 'Deal Id'), name: get(r, 'Deal Name'), accountName: get(r, 'Account Name') || d.domain, stage,
+      dealId: get(r, 'Deal Id'), name: get(r, 'Deal Name'), domain: d.domain, accountName: get(r, 'Account Name') || d.domain, stage,
       isClosed: closed, isWon: /won/i.test(stage), closedAt: closed ? iso(get(r, 'Close Date')) ?? at : null,
       amount: Number(get(r, 'Amount')) || 0, currency: get(r, 'Currency') || 'USD',
       partnerId: get(r, 'Partner Id') || null, ownerAccountIds: [], createdAt: at, lastUpdatedAt: at,
@@ -112,12 +112,23 @@ export function csvToObjects(text, now = Date.now) {
   const seq = now();
   return {
     objects: [...[...accounts.values()].map((a) => accountObject(a, seq)), ...deals.map((x) => dealObject(x, seq))],
-    errors, accounts: accounts.size, deals: deals.length,
+    errors, accounts: accounts.size, deals: deals.length, dealRows: deals,
   };
 }
 
+// Bounds a single import so one upload cannot exhaust the function's time or memory.
+export const MAX_CSV_BYTES = 1_000_000;
+export const MAX_CSV_ROWS = 5000;
+
 export async function importCsv(text, { connectionId, write = writeObjects, now } = {}) {
+  if (String(text).length > MAX_CSV_BYTES) return { ok: false, error: `CSV is larger than ${MAX_CSV_BYTES} bytes`, accepted: 0, rejected: 0 };
+  if (String(text).split('\n').length > MAX_CSV_ROWS + 1) return { ok: false, error: `CSV has more than ${MAX_CSV_ROWS} rows`, accepted: 0, rejected: 0 };
   const r = csvToObjects(text, now);
   const res = r.objects.length ? await write(connectionId, r.objects) : { accepted: 0, rejected: [] };
-  return { accounts: r.accounts, deals: r.deals, errors: r.errors, accepted: res.accepted, rejected: res.rejected.length };
+  const rows = r.dealRows.map((d) => ({
+    dealId: d.dealId, name: d.name, domain: d.domain, accountName: d.accountName, stage: d.stage, isClosed: d.isClosed,
+    isWon: d.isWon, closedAt: d.closedAt, amount: d.amount, currency: d.currency, ownerAccountIds: [], partnerId: d.partnerId,
+    url: dealObject(d, 1).url, lastUpdatedAt: d.lastUpdatedAt,
+  }));
+  return { ok: res.rejected.length === 0, rows, accounts: r.accounts, deals: r.deals, errors: r.errors, accepted: res.accepted, rejected: res.rejected.length };
 }

@@ -117,19 +117,23 @@ export function documentObject(d, seq = 1) {
 }
 
 // A partner's marketing-fund proof. The claim key is in the title because labels are not readable.
+// Partner-typed proof text is free text; email addresses never go into the graph.
+const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+export const redactEmails = (s) => String(s ?? '').replace(EMAIL, '[email removed]');
+
 export function mdfProofObject(p, seq = 1) {
   return {
     schemaVersion: SCHEMA_VERSION,
     id: `mdf-${p.claimKey}`,
     updateSequenceNumber: seq,
-    displayName: `MDF proof ${p.activity} mdf:${p.claimKey}`,
+    displayName: `MDF proof ${redactEmails(p.activity)} mdf:${p.claimKey}`,
     url: `https://docs.example.com/mdf/${p.claimKey}`,
     createdAt: p.at,
     lastUpdatedAt: p.at,
     permissions: workspacePermissions(),
     'atlassian:document': {
       type: { category: 'DOCUMENT', mimeType: 'text/plain' },
-      content: { mimeType: 'text/plain', text: String(p.proofText ?? '').slice(0, 2000) },
+      content: { mimeType: 'text/plain', text: redactEmails(p.proofText).slice(0, 2000) },
       labels: [`mdf:${p.claimKey}`, `partner:${p.partnerId}`],
     },
   };
