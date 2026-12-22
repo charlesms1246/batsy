@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
-import { call } from './api.js';
-import { Btn, Field, Lozenge, Msg, Spin, useLoad } from './ui.jsx';
+import { call, money } from './api.js';
+import { Btn, Field, Lozenge, Meter, Msg, Spin, useLoad } from './ui.jsx';
 
-const TABS = [['rules', 'Rules'], ['partners', 'Partners'], ['sources', 'Setup & demo'], ['push', 'CRM push'], ['bench', 'Benchmark'], ['health', 'Graph status'], ['mdf', 'MDF'], ['overlaps', 'Account lists'], ['verdicts', 'Verdicts'], ['partnerView', 'What partners can see']];
+const TABS = [['sources', 'Setup'], ['rules', 'Rules'], ['partners', 'Partners'], ['push', 'CRM push'], ['mdf', 'Marketing funds'], ['overlaps', 'Account lists'], ['health', 'Graph health'], ['safety', 'Partner view']];
 
 export default function Admin() {
-  const [tab, setTab] = useState('rules');
+  const [tab, setTab] = useState('sources');
   return (
     <div className="page">
       <h1>Programme</h1>
       <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === 'rules' && <Rules />}{tab === 'partners' && <Partners />}{tab === 'sources' && <Sources />}{tab === 'push' && <Push />}{tab === 'bench' && <Bench />}
-      {tab === 'mdf' && <Mdf />}{tab === 'overlaps' && <Overlaps />}{tab === 'health' && <Health />}{tab === 'verdicts' && <Verdicts />}{tab === 'partnerView' && <PartnerView />}
+      {tab === 'rules' && <Rules />}{tab === 'partners' && <Partners />}{tab === 'sources' && <Sources />}{tab === 'push' && <Push />}
+      {tab === 'mdf' && <Mdf />}{tab === 'overlaps' && <Overlaps />}{tab === 'health' && <><Health /><h2>Refresh benchmark</h2><Bench /></>}{tab === 'safety' && <><PartnerView /><h2>Decision table</h2><Verdicts /></>}
     </div>
   );
 }
@@ -23,7 +23,7 @@ function Saver({ onSave, children = 'Save' }) {
 }
 
 const NUM = [
-  ['windowDays', 'Protection window (days)', 'Changing it affects new acceptances only'],
+  ['windowDays', 'Protection window (days)', 'Applies to new acceptances'],
   ['sourcedRate', 'Sourced credit rate (%)'], ['influencedRate', 'Influenced credit rate (%)'],
   ['refreshLimitMinutes', 'Refresh the CRM index after (minutes)'], ['staleLimitDays', 'Treat the index as stale after (days)'], ['decisionDays', 'Decision target (days)'],
 ];
@@ -48,7 +48,7 @@ function Rules() {
     <Field label="Expansion rule (existing customer, new deal)" id="exp">
       <select id="exp" value={r.expansionRule || 'review'} onChange={(e) => set('expansionRule', e.target.value)}><option value="accept">Accept</option><option value="reject">Reject</option><option value="review">Send to review</option></select>
     </Field>
-    <label style={{ display: 'flex', gap: 8, alignItems: 'center', textTransform: 'none', fontSize: 14, color: 'var(--text)' }}>
+    <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, fontWeight: 400, color: 'var(--text)', marginTop: 20 }}>
       <input type="checkbox" checked={!!r.autoAccept} onChange={(e) => set('autoAccept', e.target.checked)} /> Auto-accept registrations with no conflict
     </label>
     <Saver onSave={async () => {
@@ -68,10 +68,10 @@ function Partners() {
   const orgs = data.organizations || [];
   const upd = (i, k, v) => setRows((p) => p.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   return <div>
-    <p className="sub">One JSM organisation per partner. Customers in the organisation register as that partner. Leave the organisation empty and one is created when you save.</p>
+    <p className="sub">Each partner is a JSM organisation. Leave it empty to create one.</p>
     <table><thead><tr><th>Name</th><th>JSM organisation</th><th>Domain</th><th /></tr></thead>
       <tbody>{rows.map((p, i) => <tr key={p.id || i}>
-        <td><input aria-label="Name" value={p.name ?? ''} onChange={(e) => upd(i, 'name', e.target.value)} />{p.agreementLabel && <div className="small sub">Agreement label: {p.agreementLabel}</div>}</td>
+        <td><input aria-label="Name" value={p.name ?? ''} onChange={(e) => upd(i, 'name', e.target.value)} /></td>
         <td><select aria-label="Organisation" value={p.orgId ?? ''} onChange={(e) => upd(i, 'orgId', e.target.value)}>
           <option value="">Create a new organisation</option>
           {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -83,6 +83,8 @@ function Partners() {
     <Saver onSave={() => call('admin.partners.save', { partners: rows })} />
   </div>;
 }
+
+const Step = ({ n, title, hint }) => <div style={{ marginTop: n === '1' ? 0 : 28 }}><h3 style={{ marginBottom: hint ? 2 : 8 }}><span className="sub">{n}.</span> {title}</h3>{hint && <p className="small sub">{hint}</p>}</div>;
 
 function Sources() {
   const conn = useLoad(() => call('admin.connectorStatus'));
@@ -98,19 +100,17 @@ function Sources() {
   };
   const c = conn.data;
   return <div style={{ maxWidth: 680 }}>
-    <h2 style={{ marginTop: 0 }}>1. Set up the portal</h2>
-    <p className="sub">Finds or creates the "Register a deal" request type and wires the registration panel into it. Safe to run again.</p>
-    <Btn onClick={act('setup', 'admin.setup')} disabled={!!busy}>{busy === 'setup' ? 'Setting up…' : 'Set up the request type'}</Btn>
-    <h2>2. CRM connector</h2>
+    <Step n="1" title="Portal request type" />
+    <Btn onClick={act('setup', 'admin.setup')} disabled={!!busy}>{busy === 'setup' ? 'Setting up…' : 'Set up'}</Btn>
+    <Step n="2" title="CRM connector" />
     {conn.loading && <Spin />}<Msg tone="bad">{conn.error}</Msg>
     {c && (c.connected
       ? <Msg tone={c.dealsReadable ? 'ok' : 'warn'}>{c.connectorName || 'Connector'} is connected. {c.dealsReadable ? 'Deals are readable from the Teamwork Graph.' : `No deals are readable yet.${c.readError ? ` (${c.readError})` : ''}`}</Msg>
       : <Msg tone="warn"><strong>{c.connectorName || 'The connector'} is not connected.</strong> {c.connectInstruction}</Msg>)}
     {c?.salesforceModeBanner && <Msg tone="warn">{c.salesforceModeBanner}</Msg>}
-    <h2>3. Demo data</h2>
-    <p className="sub">Seeds accounts, deals, two partner organisations, an earlier registration, Teams-shaped messages and agreements. Safe to click twice.</p>
-    <Btn onClick={act('demo', 'admin.loadDemo')} disabled={!!busy}>{busy === 'demo' ? 'Loading…' : 'Load demo sources'}</Btn>
-    <h2>Simulate CRM close</h2>
+    <Step n="3" title="Demo data" hint="Accounts, deals, two partners, a registration, messages and agreements. Safe to repeat." />
+    <Btn onClick={act('demo', 'admin.loadDemo')} disabled={!!busy}>{busy === 'demo' ? 'Loading…' : 'Load demo data'}</Btn>
+    <Step n="4" title="Simulate a CRM close" />
     <div className="row"><input style={{ width: 220 }} aria-label="Deal id" placeholder="Deal id" value={deal} onChange={(e) => setDeal(e.target.value)} />
       <Btn disabled={!deal || !!busy} onClick={act('won', 'admin.simulateClose', { dealId: deal, won: true })}>Closed won</Btn>
       <Btn disabled={!deal || !!busy} onClick={act('lost', 'admin.simulateClose', { dealId: deal, won: false })}>Closed lost</Btn></div>
@@ -134,14 +134,11 @@ function Push() {
   const secret = show ? data.secret : '•'.repeat(24);
   const curl = `curl -X POST '${data.url}' \\\n  -H '${data.header}: ${show ? data.secret : '<secret>'}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"dealId":"OPP-1","name":"Acme renewal","domain":"acme.com","stage":"Closed Won","amount":48000,"currency":"USD","closedAt":"2027-02-10"}'`;
   return <div style={{ maxWidth: 760 }}>
-    <p className="sub">Any CRM can push deal changes here. Requests need the secret in the header.</p>
     <Field label="Endpoint URL" id="pu"><input id="pu" readOnly value={data.url || 'Not available until the app is deployed'} onFocus={(e) => e.target.select()} /></Field>
     <Field label={`Secret (header ${data.header})`} id="ps"><div className="row"><input id="ps" readOnly className="grow" style={{ fontFamily: 'monospace' }} value={secret} onFocus={(e) => e.target.select()} />
       <Btn onClick={() => setShow(!show)}>{show ? 'Hide' : 'Reveal'}</Btn><Btn onClick={rotate} disabled={!!busy}>Rotate</Btn></div></Field>
-    <div className="small sub gap">Accepts: {(data.formats || []).join(' · ')}</div>
-    <h3 className="gap">Example</h3>
-    <pre className="card small" style={{ overflow: 'auto', whiteSpace: 'pre-wrap' }}>{curl}</pre>
-    <h2>Import a HubSpot deal export (CSV)</h2>
+    <details className="gap"><summary className="small">Example request</summary><pre className="card small" style={{ overflow: 'auto', whiteSpace: 'pre-wrap' }}>{curl}</pre></details>
+    <h2>Import deals (CSV)</h2>
     <Field label="CSV file" id="pc"><input id="pc" type="file" accept=".csv,text/csv" onChange={async (e) => setCsv(e.target.files[0] ? await e.target.files[0].text() : '')} /></Field>
     <div className="gap"><Btn kind="primary" disabled={!csv || !!busy} onClick={upload}>{busy === 'csv' ? 'Importing…' : 'Import deals'}</Btn></div>
     <Msg tone={res?.tone}>{res?.text}</Msg>
@@ -164,7 +161,6 @@ function Bench() {
   useEffect(() => { run('status'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const l = st?.last;
   return <div style={{ maxWidth: 640 }}>
-    <p className="sub">Loads synthetic deals into the graph and times the paged refresh, to show it stays inside the resolver limit at scale.</p>
     <Field label="Deals" id="bc"><input id="bc" type="number" min="1" max="5000" style={{ width: 140 }} value={count} onChange={(e) => setCount(e.target.value)} /></Field>
     <div className="row gap">
       <Btn onClick={() => run('load')} disabled={!!busy}>{busy === 'load' ? 'Loading…' : 'Load benchmark deals'}</Btn>
@@ -184,9 +180,9 @@ function Bench() {
 function Health() {
   const { data, error, loading, reload } = useLoad(() => call('admin.graphStatus'));
   return <div>
-    <div className="row"><p className="sub grow">Which Teamwork Graph queries work on this site.</p><Btn onClick={reload} disabled={loading}>Run probes</Btn></div>
+    <div className="row"><div className="grow" /><Btn onClick={reload} disabled={loading}>Run checks</Btn></div>
     {loading && <Spin />}<Msg tone="bad">{error}</Msg>
-    {data?.unavailable && <Msg tone="warn">{data.unavailable}. Every view works from the SQL index until the queries are registered.</Msg>}
+    {data?.unavailable && <Msg tone="warn">{data.unavailable}. Views use the saved index meanwhile.</Msg>}
     {data?.ownerPath && <Msg tone="info">Deal owner read path: <strong>{data.ownerPath}</strong>{data.ranAt ? ` · probed ${new Date(data.ranAt).toLocaleTimeString()}` : ''}</Msg>}
     {data && <table className="gap"><thead><tr><th>Query</th><th>Status</th><th className="num">Rows</th><th className="num">ms</th><th>Detail</th></tr></thead>
       <tbody>{(data.probes || []).map((p) => <tr key={p.name}><td>{p.name}</td><td><span className={`dot ${p.ok ? 'ok' : 'bad'}`} />{p.ok ? 'OK' : 'Failing'}</td><td className="num">{p.rows}</td><td className="num">{p.ms}</td><td className="sub small">{p.detail}</td></tr>)}</tbody></table>}
@@ -198,26 +194,31 @@ function Verdicts() {
   if (loading) return <Spin />;
   if (error) return <Msg tone="bad">{error}</Msg>;
   const rows = data?.rows || [];
-  return <div><p className="sub">The decision table in rule order; the first match wins. It covers all {data?.combinations} input combinations, each with exactly one verdict.</p>
+  return <div><p className="sub">First match wins. Covers all {data?.combinations} input combinations.</p>
     <table><thead><tr><th>#</th><th>Verdict</th><th>When</th><th>Action</th><th>Partner sees</th><th className="num">Cases</th></tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.order}><td>{r.order}</td><td><Lozenge>{r.verdict}</Lozenge></td><td>{r.condition}</td><td>{r.action}</td><td className="small">{r.partnerSees}</td><td className="num">{r.combinations}</td></tr>)}</tbody></table></div>;
+      <tbody>{rows.map((r) => <tr key={r.order}><td>{r.order}</td><td>{r.verdict.replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}</td><td>{r.condition}</td><td>{r.action}</td><td>{r.partnerSees.replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}</td><td className="num">{r.combinations}</td></tr>)}</tbody></table></div>;
 }
 
 function PartnerView() {
   const { data, error, loading } = useLoad(() => call('admin.partnerView'));
   if (loading) return <Spin />;
   if (error) return <Msg tone="bad">{error}</Msg>;
-  return <div><p className="sub">These are the only things a partner can learn while registering and afterwards.</p>
-    <h3>Answers while typing</h3>
-    {(data?.answers || []).map((a) => <div className="card" key={a.code}><div className="small sub">{a.code}</div><div>{a.message}</div></div>)}
-    <h3 className="gap">Decision messages</h3>
-    {(data?.decisions || []).map((a) => <div className="card" key={a.code}><div className="small sub">{a.code}</div><div>{a.message}</div></div>)}
-    {data?.never?.length > 0 && <><h3 className="gap">Never shown to partners</h3><ul>{data.never.map((n) => <li key={n}>{n}</li>)}</ul></>}</div>;
+  const tone = { NO_CONFLICT: 'ok', NEEDS_REVIEW: 'warn', EXISTING_CUSTOMER: 'info', ALREADY_REGISTERED: 'warn', INVALID: 'bad' };
+  return <div>
+    <p className="sub">Everything a partner can ever see.</p>
+    <h3>While typing</h3>
+    {(data?.answers || []).map((a) => <Msg key={a.code} tone={tone[a.code] || 'info'}>{a.message}</Msg>)}
+    <h3 style={{ marginTop: 24 }}>After a decision</h3>
+    <table><tbody>{(data?.decisions || []).map((a) => <tr key={a.code}><td>{a.message}</td></tr>)}</tbody></table>
+    {data?.never?.length > 0 && <><h3 style={{ marginTop: 24 }}>Never shown</h3><div className="row">{data.never.map((n) => <Lozenge key={n} tone="bad">{n}</Lozenge>)}</div></>}
+  </div>;
 }
 
-const TONE = { approved: 'ok', rejected: 'bad', pending: 'warn' };
+const TONE = { approved: 'ok', rejected: 'bad', submitted: 'warn', pending: 'warn' };
+const open = (st) => st === 'submitted' || st === 'pending';
 function Mdf() {
   const { data, error, loading, reload } = useLoad(() => call('admin.mdf.list'));
+  const partners = useLoad(() => call('admin.partners.list'));
   const [msg, setMsg] = useState(null);
   const [b, setB] = useState({ partnerId: '', period: '', budget: '' });
   const wrap = (fn, payload) => async () => { setMsg(null); try { await call(fn, payload); reload(); } catch (e) { setMsg({ tone: 'bad', text: e.message }); } };
@@ -227,16 +228,16 @@ function Mdf() {
   return <div>
     <h2 style={{ marginTop: 0 }}>Claims</h2>
     <table><thead><tr><th>Claim</th><th>Partner</th><th>Activity</th><th className="num">Amount</th><th>Proof</th><th>Status</th><th /></tr></thead>
-      <tbody>{claims.map((c) => <tr key={c.claimKey}><td>{c.claimKey}</td><td>{c.partnerName || c.partnerId}</td><td>{c.activity}</td><td className="num">{c.amount} {c.currency}</td><td className="small sub">{c.proofText}</td>
-        <td><Lozenge tone={TONE[c.status] || ''}>{c.status}</Lozenge></td>
-        <td className="right">{c.status === 'pending' && <div className="row"><Btn small kind="primary" onClick={wrap('admin.mdf.decide', { claimKey: c.claimKey, status: 'approved' })}>Approve</Btn><Btn small kind="danger" onClick={wrap('admin.mdf.decide', { claimKey: c.claimKey, status: 'rejected' })}>Reject</Btn></div>}</td></tr>)}
+      <tbody>{claims.map((c) => <tr key={c.claimKey}><td>{c.claimKey}</td><td>{c.partnerName || c.partnerId}</td><td>{c.activity}</td><td className="num">{money(c.amount)} {c.currency}</td><td className="small sub">{c.proofText}</td>
+        <td><Lozenge tone={TONE[c.status] || ''}>{c.status[0].toUpperCase() + c.status.slice(1)}</Lozenge></td>
+        <td className="right">{open(c.status) && <div className="row" style={{ justifyContent: 'flex-end' }}><Btn small kind="primary" onClick={wrap('admin.mdf.decide', { claimKey: c.claimKey, status: 'approved' })}>Approve</Btn><Btn small kind="danger" onClick={wrap('admin.mdf.decide', { claimKey: c.claimKey, status: 'rejected' })}>Reject</Btn></div>}</td></tr>)}
         {!claims.length && <tr><td colSpan="7" className="sub">No claims.</td></tr>}</tbody></table>
     <Msg tone={msg?.tone}>{msg?.text}</Msg>
     <h2>Budgets</h2>
-    <table><thead><tr><th>Partner</th><th>Period</th><th className="num">Budget</th><th className="num">Approved</th></tr></thead>
-      <tbody>{budgets.map((x, i) => <tr key={i}><td>{x.partnerName || x.partnerId}</td><td>{x.period}</td><td className="num">{x.budget}</td><td className="num">{x.approved ?? ''}</td></tr>)}</tbody></table>
+    <table><thead><tr><th>Partner</th><th>Period</th><th className="num">Budget</th><th>Used</th></tr></thead>
+      <tbody>{budgets.map((x, i) => <tr key={i}><td>{x.partnerName || x.partnerId}</td><td>{x.period}</td><td className="num">{money(x.budget)}</td><td style={{ width: '30%' }}><Meter label="" figure={`${money(x.approved ?? 0)} approved`} value={x.budget ? ((x.approved ?? 0) / x.budget) * 100 : 0} tone={(x.approved ?? 0) > x.budget ? 'bad' : ''} /></td></tr>)}</tbody></table>
     <div className="row gap" style={{ alignItems: 'flex-end' }}>
-      <div><label htmlFor="bp">Partner id</label><input id="bp" value={b.partnerId} onChange={(e) => setB({ ...b, partnerId: e.target.value })} /></div>
+      <div><label htmlFor="bp">Partner</label><select id="bp" value={b.partnerId} onChange={(e) => setB({ ...b, partnerId: e.target.value })}><option value="">Select…</option>{(partners.data?.partners || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       <div><label htmlFor="bq">Period</label><input id="bq" placeholder="2027-Q1" value={b.period} onChange={(e) => setB({ ...b, period: e.target.value })} /></div>
       <div><label htmlFor="bb">Budget</label><input id="bb" type="number" min="0" value={b.budget} onChange={(e) => setB({ ...b, budget: e.target.value })} /></div>
       <Btn disabled={!b.partnerId || !b.period || b.budget === ''} onClick={wrap('admin.mdf.budget', { ...b, budget: Number(b.budget) })}>Set budget</Btn>
@@ -269,7 +270,7 @@ function Overlaps() {
     catch (e) { setRes({ tone: 'bad', text: e.message }); }
   };
   return <div style={{ maxWidth: 520 }}>
-    <p className="sub">Upload a partner's account list (one domain per line). Domains are hashed with SHA-256 in your browser; the plain list never leaves it.</p>
+    <p className="sub">One domain per line. Hashed in your browser; the list never leaves it.</p>
     <Field label="Partner" id="op"><select id="op" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}><option value="">Select…</option>{partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
     <Field label="Status for every row" id="os"><select id="os" value={status} onChange={(e) => setStatus(e.target.value)}><option value="customer">Customer</option><option value="prospect">Prospect</option></select></Field>
     <Field label="CSV file" id="of"><input id="of" type="file" accept=".csv,.txt" onChange={pick} /></Field>

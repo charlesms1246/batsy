@@ -104,6 +104,8 @@ export async function issueCheck({ issueKey, accountId, cloudId }, deps = {}) {
     decision: reg.decision,
     decisionReason: reg.decisionReason,
     protectedUntil: reg.status === 'accepted' ? reg.protectedUntil : null,
+    acceptedAt: reg.acceptedAt ?? null,
+    decisionType: reg.decisionType ?? null,
     extended: reg.extended,
     dealId: reg.dealId,
     possibleMatches: possibleMatches({ customerName: reg.customerName, domain: reg.domain }, accounts),

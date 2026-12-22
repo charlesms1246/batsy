@@ -52,9 +52,9 @@ export default function PortalCreate() {
   return (
     <div className="wrap">
       {ctx?.canActFor && ctx.partners?.length > 0 && (
-        <Field label="Acting for partner" id="af">
+        <Field label="Registering for" id="af">
           <select id="af" value={f.actingFor} onChange={set('actingFor')}>
-            <option value="">My own organisation</option>
+            <option value="">Choose a partner…</option>
             {ctx.partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
@@ -77,7 +77,7 @@ export default function PortalCreate() {
           <select id="cq" value={f.closeQuarter} onChange={set('closeQuarter')}>{quarters().map((q) => <option key={q}>{q}</option>)}</select>
         </Field></div>
       </div>
-      <Field label="Describe the opportunity in one line" id="nt"><input id="nt" maxLength={140} value={f.note} onChange={set('note')} /></Field>
+      <Field label="Note (optional)" id="nt"><input id="nt" maxLength={140} placeholder="One line about the opportunity" value={f.note} onChange={set('note')} /></Field>
     </div>
   );
 }
