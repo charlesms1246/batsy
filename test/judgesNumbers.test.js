@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { demoSeed, loadDemoSources, dealId } from '../src/graph/demoSources.js';
+import { demoSeed, dealId } from '../src/graph/demoSources.js';
+import { loadDemo } from '../src/services/admin.js';
 import { simulateClose } from '../src/graph/push.js';
-import { protectedUntil } from '../src/core/rules.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
 import { portalCheck } from '../src/services/portal.js';
 import { intake, decideRegistration } from '../src/services/registrations.js';
@@ -26,7 +26,7 @@ function world() {
   for (const a of seed.accounts) accounts[a.domain] = { domain: a.domain, name: a.name, isCustomer: a.accountType === 'Customer', deals: [] };
   for (const d of seed.deals) accounts[d.domain].deals.push({ ...d, amountSource: 'feed' });
   const s = { regs: new Map(), credits: [], issues: new Map(), props: new Map(), clock: LOAD, n: 0, state: { connector: { connectionId: 'c1' } } };
-  const partners = seed.partners.map((p) => ({ ...p, orgId: `org-${p.id}` }));
+  const partners = [];
   const repo = {
     getRules: async () => ({ ...DEFAULT_RULES }),
     getIndexMeta: async () => ({ refreshedAt: LOAD.toISOString() }),
@@ -43,6 +43,8 @@ function world() {
     insertCredit: async (l, dealRead) => { s.credits.push({ ...l, id: s.credits.length + 1, reversalOf: l.reversalOf ?? null, dealRead }); return true; },
     listCredits: async ({ period, partnerId } = {}) => s.credits.filter((c) => (!period || c.period === period) && (!partnerId || c.partnerId === partnerId)),
     audit: async () => {},
+    upsertPartner: async (p) => { const i = partners.findIndex((x) => x.id === p.id); if (i < 0) partners.push(p); else partners[i] = p; },
+    recordFeedDeals: async () => {},
     getState: async (k) => s.state[k] ?? null,
     setState: async (k, v) => { s.state[k] = v; },
   };
@@ -54,14 +56,22 @@ function world() {
     setIssueProperty: async (k, key, v) => { s.props.set(`${k}|${key}`, v); },
     readPanelFields,
     getIssue: async (k) => s.issues.get(k),
+    listServiceDesks: async () => [{ id: '1', projectKey: 'REG', projectName: 'Partner Deals' }],
+    createOrganization: async (name) => ({ id: `org-${name}` }),
+    addOrganizationToServiceDesk: async () => {},
+    listRequestTypes: async () => [{ name: 'Register a deal', issueTypeId: '10' }],
+    createIssue: async () => {
+      const key = `REG-${++s.n}`;
+      s.issues.set(key, { key, id: String(10000 + s.n), fields: { reporter: { accountId: ME } } });
+      return s.issues.get(key);
+    },
     addComment: async () => {}, assignIssue: async () => {}, resolveIssue: async () => {}, createIssueLink: async () => {},
   };
   const now = () => s.clock;
   const deps = { repo, jira, now };
   // A portal request as the create panel stores it: one field per key.
   const submit = async (domain, actingFor) => {
-    const key = `REG-${++s.n}`;
-    s.issues.set(key, { id: String(10000 + s.n), fields: { reporter: { accountId: ME } } });
+    const { key } = await jira.createIssue();
     s.props.set(`${key}|app`, { fields: Object.entries({ domain, customerName: domain, amountBand: '50k–250k', closeQuarter: '2027-Q1', actingFor }).map(([k, value]) => ({ key: k, value })) });
     return intake(key, deps);
   };
@@ -74,8 +84,12 @@ test('judge walkthrough numbers', async () => {
 
   // Step: Load demo sources
   const written = [];
-  const loaded = await loadDemoSources({ installerAccountId: ME, connectionId: 'c1', issueKey: 'REG-1' }, { write: async (_id, objs) => { written.push(...objs); return { accepted: objs.length, rejected: [] }; } });
-  assert.deepEqual(loaded, { accounts: 25, deals: 40, partners: 2, earlierRegistrations: 1, messages: 5, agreements: 2, accepted: 73, rejected: 0 });
+  const write = async (_id, objs) => { written.push(...objs); return { accepted: objs.length, rejected: [] }; };
+  const loaded = await loadDemo({ accountId: ME }, { ...deps, write });
+  assert.equal(loaded.message, "Loaded 25 accounts, 40 deals, 2 partner organisations, 5 Teams-style messages mentioning REG-1 and 2 agreements. Partner A's registration is REG-1. Open the Partner ledger page to read them back from the Teamwork Graph.");
+  assert.deepEqual([loaded.accepted, loaded.rejected, loaded.earlierKey], [73, 0, 'REG-1']);
+  assert.deepEqual(written.filter((o) => o['atlassian:message']).map((o) => o.associations.set[0].values), Array(5).fill(['REG-1']));
+  assert.deepEqual(w.partners.map((p) => [p.id, p.name]), [['partner-a', 'Partner A (demo)'], ['partner-b', 'Partner B (demo)']]);
   assert.equal(seed.accounts.filter((a) => a.accountType === 'Customer').length, 5);
   assert.equal(seed.deals.filter((d) => !d.isClosed).length, 25);
   assert.equal(seed.deals.filter((d) => d.isWon).length, 10);
@@ -87,15 +101,11 @@ test('judge walkthrough numbers', async () => {
   assert.equal(dealId(1), 'DL-0002');
 
   // The seeded earlier registration: Partner A, accepted as sourced 10 days before the load, 90-day window.
-  s.n = 1;
-  const acceptedAt = new Date(LOAD.getTime() - 10 * DAY);
-  s.issues.set('REG-1', { id: '10001', fields: { reporter: { accountId: ME } } });
-  s.regs.set('REG-1', {
-    regKey: 'REG-1', issueId: '10001', partnerId: 'partner-a', domain: 'globex.com', customerName: 'Globex Corporation', amountBand: '50k–250k',
-    verdict: 'CLEAR', status: 'accepted', decision: 'ACCEPT_SOURCED', decisionType: 'sourced', createdAt: acceptedAt, acceptedAt,
-    protectedUntil: protectedUntil(acceptedAt, 90), remindedDays: [],
-  });
-  assert.equal(s.regs.get('REG-1').protectedUntil, '2027-04-01T10:00:00.000Z');
+  const r1 = s.regs.get('REG-1');
+  assert.deepEqual([r1.partnerId, r1.domain, r1.status, r1.decision, r1.decisionType, r1.createdAt.toISOString(), r1.protectedUntil],
+    ['partner-a', 'globex.com', 'accepted', 'ACCEPT_SOURCED', 'sourced', new Date(LOAD.getTime() - 10 * DAY).toISOString(), '2027-04-01T10:00:00.000Z']);
+  // A second click reuses the same registration.
+  assert.equal((await loadDemo({ accountId: ME }, { ...deps, write })).earlierKey, 'REG-1');
 
   // Step: as Partner B on the portal (staff acting for Partner B)
   s.clock = new Date(LOAD.getTime() + HOUR);
@@ -169,7 +179,7 @@ test('judge walkthrough numbers', async () => {
   const sc = await scorecard({}, deps);
   assert.deepEqual(sc.partners.map((p) => [p.name, p.registrations, p.accepted, p.won, p.winRate, p.sourced, p.influenced, p.avgCycleDays]), [
     ['Partner A (demo)', 1, 1, 1, 100, 7200, 0, 10],
-    ['Partner B (demo)', 2, 2, 1, 50, 0, 3600, null],
+    ['Partner B (demo)', 2, 2, 1, 50, 0, 3600, 0],
   ]);
 
   // Optional step: Partner B registers acme.com, which has an open deal and no partner: routed to its owner.
