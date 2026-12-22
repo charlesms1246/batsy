@@ -289,7 +289,7 @@ export async function loadDemo({ accountId }, deps = {}) {
   await requireStaff(jira, accountId);
   const connection = await getConnection(repo);
   if (!connection?.connectionId) {
-    return { ok: false, message: 'Connect "Batsy CRM feed" first: Atlassian Administration → Apps → Connected apps → Batsy → Connections → Connect.' };
+    return { ok: false, message: 'Connect "Batsy CRM feed" first: Atlassian Administration → Connectors → Add connector → "Batsy CRM feed" → Connect.' };
   }
   await setInstaller({ accountId }, repo);
   const { desk, note, error } = await ensureDesk(jira, accountId);
