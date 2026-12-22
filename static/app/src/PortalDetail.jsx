@@ -23,8 +23,8 @@ export default function PortalDetail({ ctx }) {
       )}
       {lines.length > 0 && <>
         <h3 className="gap">Your credit</h3>
-        <table><thead><tr><th>Period</th><th>Type</th><th className="num">Amount</th></tr></thead>
-          <tbody>{lines.map((l, i) => <tr key={l.id || i}><td>{l.period}</td><td>{l.kind || l.type}</td><td className="num">{money(l.amount)} {l.currency || ''}</td></tr>)}</tbody></table>
+        <table><thead><tr><th>Period</th><th>Type</th><th>Status</th></tr></thead>
+          <tbody>{lines.map((l, i) => <tr key={l.id || i}><td>{l.period}</td><td>{l.kind || l.type}</td><td>{l.status}</td></tr>)}</tbody></table>
       </>}
       {d.mdf && <Mdf mdf={d.mdf} onSubmitted={reload} />}
     </div>

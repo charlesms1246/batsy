@@ -85,7 +85,8 @@ export async function portalDetail({ issueKey, accountId }, deps = {}) {
   if (!partner || (partner.id !== reg.partnerId && !staff)) {
     return { status: 'Received', reason: null, protectedUntil: null, daysLeft: null, creditLines: [], mdf: null };
   }
-  const lines = netLines(await repo.listCredits({ partnerId: reg.partnerId })).filter((l) => l.regKey === reg.regKey);
+  const all = (await repo.listCredits({ partnerId: reg.partnerId })).filter((l) => l.regKey === reg.regKey);
+  const live = new Set(netLines(all).map((l) => l.id));
   const mdf = await repo.listMdf(reg.partnerId);
   const daysLeft =
     reg.status === 'accepted' && reg.protectedUntil ? Math.max(0, Math.ceil((new Date(reg.protectedUntil) - now()) / 86400000)) : null;
@@ -95,7 +96,8 @@ export async function portalDetail({ issueKey, accountId }, deps = {}) {
     decision: reg.decisionType ?? null,
     protectedUntil: reg.status === 'accepted' ? reg.protectedUntil : null,
     daysLeft,
-    creditLines: lines.map((l) => ({ period: l.period, kind: l.creditType, amount: l.credit, currency: l.currency, closeDate: l.closeDate })),
+    // Rule 5: no amount or CRM date reaches a portal user, so a line is only its period, kind and status.
+    creditLines: all.filter((l) => l.reversalOf == null).map((l) => ({ period: l.period, kind: l.creditType, status: live.has(l.id) ? 'Recorded' : 'Reversed' })),
     mdf: {
       claims: mdf.claims.map((c) => ({ claimKey: c.claimKey, activity: c.activity, amount: c.amount, currency: c.currency, status: c.status })),
       budget: mdf.budgets.find((b) => b.period === currentPeriod(now()))?.budget ?? null,

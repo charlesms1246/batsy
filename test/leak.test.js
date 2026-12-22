@@ -128,7 +128,8 @@ test("Partner B's customer on Partner A's key gets the empty Received shape, ide
   assert.deepEqual(await portalDetail({ issueKey: 'RIVAL-777', accountId: 'anon' }, deps), EMPTY);
   const own = await portalDetail({ issueKey: 'REG-B1', accountId: 'custB' }, deps);
   assert.equal(own.status, 'Accepted and protected');
-  assert.equal(own.creditLines.length, 1);
+  assert.deepEqual(own.creditLines, [{ period: '2027-Q1', kind: 'influenced', status: 'Recorded' }]);
+  assert.doesNotMatch(JSON.stringify(own.creditLines), /120|3000|2027-01-20|USD/);
   assert.equal(own.mdf.budget, 5000);
 });
 

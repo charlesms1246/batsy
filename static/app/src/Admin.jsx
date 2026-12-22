@@ -28,10 +28,17 @@ const NUM = [
   ['refreshLimitMinutes', 'Refresh the CRM index after (minutes)'], ['staleLimitDays', 'Treat the index as stale after (days)'], ['decisionDays', 'Decision target (days)'],
 ];
 
+// Rates are fractions in the backend (0.1) and percentages on screen (10).
+const RATES = ['sourcedRate', 'influencedRate'];
+const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
+const mapRates = (r, f) => ({ ...r, ...Object.fromEntries(RATES.map((k) => [k, r[k] === '' || r[k] == null ? r[k] : f(Number(r[k]))])) });
+export const toPercent = (r) => mapRates(r, (v) => round(v * 100, 4));
+export const toFraction = (r) => mapRates(r, (v) => round(v / 100, 6));
+
 function Rules() {
   const { data, error, loading } = useLoad(() => call('admin.getRules'));
   const [r, setR] = useState(null);
-  useEffect(() => { if (data) setR(data); }, [data]);
+  useEffect(() => { if (data) setR(toPercent(data)); }, [data]);
   if (loading) return <Spin />;
   if (error) return <Msg tone="bad">{error}</Msg>;
   if (!r) return null;
@@ -44,7 +51,10 @@ function Rules() {
     <label style={{ display: 'flex', gap: 8, alignItems: 'center', textTransform: 'none', fontSize: 14, color: 'var(--text)' }}>
       <input type="checkbox" checked={!!r.autoAccept} onChange={(e) => set('autoAccept', e.target.checked)} /> Auto-accept registrations with no conflict
     </label>
-    <Saver onSave={() => call('admin.saveRules', { rules: r })} />
+    <Saver onSave={async () => {
+      if (RATES.some((k) => !(Number(r[k]) >= 0 && Number(r[k]) <= 100))) throw new Error('Credit rates must be between 0 and 100%.');
+      setR(toPercent(await call('admin.saveRules', { rules: toFraction(r) })));
+    }} />
   </div>;
 }
 

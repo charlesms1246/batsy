@@ -111,7 +111,7 @@ modules:
   scheduledTrigger:
     - key: window-expiry-schedule
       function: window-expiry
-      interval: fiveMinute
+      interval: hour
     - key: migration-retry
       function: enqueue-migration
       interval: hour
