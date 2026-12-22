@@ -14,7 +14,7 @@ const resolver = new Resolver();
 const ctx = (req) => ({ accountId: req.context.accountId ?? null, cloudId: req.context.cloudId ?? null });
 
 // The first call after install can arrive before the queued migration has run.
-const missingTable = (e) => /doesn't exist|no such table|Unknown table/i.test(e?.message ?? '');
+const missingTable = (e) => /doesn't exist|no such table|Unknown table|Unknown SQL execution error/i.test(e?.message ?? '');
 
 const PORTAL_MODULES = new Set(['portal-create', 'portal-detail']);
 const AGENT_MODULES = new Set(['issue-check', 'ledger-page', 'admin-programme']);
