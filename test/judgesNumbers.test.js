@@ -121,6 +121,8 @@ test('judge walkthrough numbers', async () => {
   const again = await portalCheck({ domain: 'initrode.com', accountId: ME, actingFor: 'partner-b' }, deps);
   assert.equal(again.message, 'You already registered this account (REG-3).');
 
+  assert.deepEqual((await ledgerGet({}, deps)).queue, { pending: 1, waitingOnAe: 0, partnerConflicts: 1, protected: 2, expiringIn14Days: 0, creditLines: 0 });
+
   // Step: the agent decides REG-2 as co-sell; Partner A stays sourced.
   const d = await decideRegistration({ issueKey: 'REG-2', decision: 'ACCEPT_INFLUENCED', reason: 'Co-sell: Partner A sourced', accountId: ME }, deps);
   assert.deepEqual([d.status, d.decisionType, d.protectedUntil], ['accepted', 'influenced', '2027-04-11T11:00:00.000Z']);
@@ -173,6 +175,9 @@ test('judge walkthrough numbers', async () => {
   // Optional step: Partner B registers acme.com, which has an open deal and no partner: routed to its owner.
   const r4 = await w.submit('acme.com', 'partner-b');
   assert.deepEqual([r4.regKey, r4.verdict, r4.status, r4.dealId, r4.ownerAccountId], ['REG-4', 'CONFLICT_DEAL', 'pending', 'DL-0001', ME]);
+  assert.equal((await portalCheck({ domain: 'acme.com', accountId: ME, actingFor: 'partner-a' }, deps)).answerCode, 'NEEDS_REVIEW');
+  assert.equal((await portalCheck({ domain: 'hooli.com', accountId: ME, actingFor: 'partner-a' }, deps)).message, "Existing customer: reviewed under the programme's expansion rule.");
+  assert.deepEqual((await ledgerGet({}, deps)).queue, { pending: 1, waitingOnAe: 1, partnerConflicts: 0, protected: 3, expiringIn14Days: 0, creditLines: 2 });
 
   // Step: Rovo, asked on the same day
   const rovo = { repo: w.repo, now: s.clock, baseUrl: 'https://site.atlassian.net' };
