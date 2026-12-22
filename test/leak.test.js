@@ -38,6 +38,7 @@ function makeDeps({ regs = REGS, calls = [] } = {}) {
     getRules: count('getRules', async () => ({ ...DEFAULT_RULES })),
     getIndexMeta: count('getIndexMeta', async () => ({ refreshedAt: new Date(NOW - 5 * 60000).toISOString() })),
     accountFor: count('accountFor', async (d) => D[Object.keys(D).find((k) => D[k].domain === d)] ?? null),
+    listDeals: count('listDeals', async () => Object.values(D).flatMap((a) => (a.deals ?? []).map((d) => ({ ...d, domain: d.domain ?? a.domain })))),
     registrationsForDomain: count('registrationsForDomain', async (d) => regs.filter((r) => r.domain === d)),
     partnersById: count('partnersById', async () => PARTNERS),
     partnerByOrgIds: count('partnerByOrgIds', async (ids) => Object.values(PARTNERS).find((p) => ids.includes(p.orgId)) ?? null),

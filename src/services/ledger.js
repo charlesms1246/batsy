@@ -25,15 +25,22 @@ function linkDeal(reg, account) {
 
 // Writes credit lines for newly won deals and reverses lines whose deal reopened or was lost.
 export async function recomputeCredits({ accountId } = {}, deps = {}) {
-  const { repo, jira } = { ...defaults, ...deps };
+  const { repo, jira, now } = { ...defaults, ...deps };
   const rules = await repo.getRules();
   const regs = await repo.listRegistrations({ status: ['accepted', 'expired'] });
   const existing = await repo.listCredits();
   const live = netLines(existing);
   const result = { created: 0, reversed: 0, checked: regs.length };
+  // One read of the deals for every registration, instead of a query per registration.
+  const dealsByDomain = new Map();
+  for (const d of await repo.listDeals()) {
+    if (!dealsByDomain.has(d.domain)) dealsByDomain.set(d.domain, []);
+    dealsByDomain.get(d.domain).push(d);
+  }
+  const feedAll = await repo.feedAmounts([...new Set(regs.flatMap((r) => (dealsByDomain.get(r.domain) ?? []).map((d) => d.dealId)))]);
 
   for (const reg of regs) {
-    const account = await repo.accountFor(reg.domain);
+    const account = { deals: dealsByDomain.get(reg.domain) ?? [] };
     const deal = linkDeal(reg, account);
     if (deal && deal.dealId !== reg.dealId) await repo.updateRegistration(reg.regKey, { dealId: deal.dealId });
     const credited = live.find((l) => l.regKey === reg.regKey);
@@ -42,7 +49,8 @@ export async function recomputeCredits({ accountId } = {}, deps = {}) {
       const current = account?.deals?.find((d) => d.dealId === credited.dealId);
       if (current && !(current.isClosed && current.isWon)) {
         const reason = current.isClosed ? 'Deal marked lost in the CRM' : 'Deal reopened in the CRM';
-        if (await repo.insertCredit(reversalFor(credited, reason), current, accountId)) {
+        // The clawback lands in the period it happens, not in the period already paid.
+        if (await repo.insertCredit({ ...reversalFor(credited, reason), period: periodOf(now()) }, current, accountId)) {
           result.reversed += 1;
           await repo.audit({ regKey: reg.regKey, event: 'credit_reversed', actor: accountId ?? 'batsy', detail: { dealId: credited.dealId, reason } });
         }
@@ -50,7 +58,7 @@ export async function recomputeCredits({ accountId } = {}, deps = {}) {
       continue;
     }
     if (!deal || !qualifies(reg, deal)) continue;
-    const feed = (await repo.feedAmounts([deal.dealId]))[deal.dealId];
+    const feed = feedAll[deal.dealId];
     const amt = resolveAmount(deal, feed, reg.amountBand);
     if (amt.amount == null) continue;
     const priced = { ...deal, amount: amt.amount, currency: amt.currency, amountSource: amt.amountSource };

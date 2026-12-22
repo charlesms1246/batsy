@@ -10,8 +10,9 @@ export function fakeRepo(init = {}) {
     getRules: async () => s.rules,
     getIndexMeta: async () => s.meta,
     accountFor: async (d) => s.accounts[d] ?? null,
+    listDeals: async () => Object.entries(s.accounts).flatMap(([dom, a]) => (a?.deals ?? []).map((d) => ({ ...d, domain: d.domain ?? dom }))),
     getRegistration: async (k) => s.regs.get(k) ?? null,
-    updateRegistration: async (k, patch) => { Object.assign(s.regs.get(k), patch); },
+    updateRegistration: async (k, patch, o = {}) => { const r = s.regs.get(k); if (!r || (o.onlyIfStatus && r.status !== o.onlyIfStatus)) return false; Object.assign(r, patch); return true; },
     listRegistrations: async ({ status } = {}) => {
       const want = status == null ? null : [].concat(status);
       return [...s.regs.values()].filter((r) => !want || want.includes(r.status));
@@ -30,7 +31,7 @@ export function fakeRepo(init = {}) {
     listPartners: async () => s.partners,
     getState: async (k) => s.state[k] ?? null,
     setState: async (k, v) => { s.state[k] = v; },
-    startIndexRun: async (id) => { s.calls.push(['start', id]); },
+    startIndexRun: async (id) => { s.calls.push(['start', id]); s.meta = { ...s.meta, runId: id }; },
     writeIndexPage: async (rows, id) => { s.calls.push(['write', rows.length, id]); },
     recordIndexPage: async (ms) => { s.calls.push(['page', ms]); },
     pruneIndex: async (id) => { s.calls.push(['prune', id]); },

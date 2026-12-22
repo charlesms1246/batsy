@@ -122,3 +122,15 @@ test('handlePush routes CSV bodies to the CSV importer', async () => {
   assert.equal(await handlePush(req('s3cret', 'a,b\n1,2', 'text/csv'), { ...deps, csv }), 'accepted');
   assert.deepEqual(seen, [['a,b\n1,2', 'conn-1']]);
 });
+
+test('a refresh overtaken by a newer run does not prune the newer run rows', async () => {
+  const repo = fakeRepo();
+  const deps = { repo, jira: fakeJira(), readPage: pages(1) };
+  const a = await indexRefreshPage({ cursor: null, accountId: 'ae-1' }, { ...deps, readPage: pages(2) });
+  // Run B starts while A is still paging, then A finishes.
+  await indexRefreshPage({ cursor: null, accountId: 'ae-1' }, { ...deps, readPage: async () => ({ rows: [], nextCursor: { after: 1 }, done: false, ms: 1 }) });
+  const readA = pages(2); await readA();
+  const doneA = await indexRefreshPage({ cursor: a.cursor, accountId: 'ae-1' }, { ...deps, readPage: readA });
+  assert.equal(doneA.done, true);
+  assert.equal(callsOf(repo, 'prune').length, 0);
+});

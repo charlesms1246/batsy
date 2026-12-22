@@ -75,3 +75,21 @@ test('probes return one entry per check and mark unregistered queries red', asyn
   assert.equal(out.length, 11);
   assert.ok(out.every((p) => p.ok === false && 'ms' in p && 'rows' in p && p.name));
 });
+
+test('a close that omits the amount, owner and partner keeps the stored ones', async () => {
+  const w = capture();
+  const stored = { dealId: 'D7', name: 'Globex renewal', accountName: 'Globex', domain: 'globex.com', stage: 'Negotiation', createdAt: '2026-10-01T00:00:00Z', amount: 72000, currency: 'EUR', ownerAccountIds: ['ae-1'], partnerId: 'partner-a' };
+  const res = await pushCrmChange({ dealId: 'D7', stage: 'Closed Won' }, { connectionId: 'c', write: w.write, now, lookup: async () => stored });
+  assert.equal(res.ok, true);
+  assert.equal(res.row.amount, 72000);
+  assert.equal(res.row.currency, 'EUR');
+  assert.deepEqual(res.row.ownerAccountIds, ['ae-1']);
+  assert.equal(res.row.partnerId, 'partner-a');
+  assert.equal(res.row.isWon, true);
+});
+
+test('a new deal pushed without an amount has an unknown amount, not 0', async () => {
+  const w = capture();
+  const res = await pushCrmChange({ dealId: 'N1', name: 'n', accountName: 'a', stage: 'Closed Won', createdAt: '2026-10-01T00:00:00Z' }, { connectionId: 'c', write: w.write, now, lookup: async () => null });
+  assert.equal(res.row.amount, null);
+});

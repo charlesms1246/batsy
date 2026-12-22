@@ -94,7 +94,11 @@ export async function indexRefreshPage({ cursor, full = false, accountId, displa
     // that mapped no deals while the index had some is treated as a failed read, not as "no deals".
     const lostDeals = run.deals === 0 && run.hadDeals;
     if (lostDeals) console.log(`[index] full read mapped 0 deals (${run.unmapped} unmapped); keeping the existing deals`);
-    if (!run.since && run.rows > 0 && !lostDeals) {
+    // Two agents can refresh at once; only the run that started last may prune, or it
+    // would delete rows the other run re-tagged.
+    const latest = (await repo.getIndexMeta())?.runId === run.runId;
+    if (!latest) console.log(`[index] run ${run.runId} was overtaken by a newer run; not pruning`);
+    if (!run.since && run.rows > 0 && !lostDeals && latest) {
       await repo.pruneIndex(run.runId);
       await repo.setState('lastFullRefresh', new Date().toISOString());
     }
@@ -325,9 +329,10 @@ export async function loadDemo({ accountId }, deps = {}) {
   };
 }
 
-async function afterDealPush(repo, row, accountId, source, deps = {}) {
-  await repo.upsertDeal({ ...row, amountSource: 'feed' });
-  await repo.recordFeedDeals([row], source);
+// Stores pushed deals, then recomputes credits once for the whole batch.
+async function afterDealPush(repo, rows, accountId, source, deps = {}) {
+  for (const row of rows) await repo.upsertDeal({ ...row, amountSource: row.amount == null ? null : 'feed' });
+  await repo.recordFeedDeals(rows, source);
   return recomputeCredits({ accountId }, deps);
 }
 
@@ -336,7 +341,7 @@ export async function simulateClose({ dealId, won, accountId }, deps = {}) {
   await requireStaff(jira, accountId);
   const res = await graphSimulateClose({ dealId: String(dealId ?? '').trim(), won: won !== false });
   if (!res.ok) return { ok: false, message: res.error ?? 'The CRM change was rejected' };
-  const credits = await afterDealPush(repo, res.row, accountId, 'demo', deps);
+  const credits = await afterDealPush(repo, [res.row], accountId, 'demo', deps);
   return {
     ok: true,
     deal: res.row,
@@ -460,14 +465,15 @@ export async function handlePush(request, deps = {}) {
   try {
     if (type.includes('text/csv')) {
       const res = await csv(request.body ?? '', { connectionId: connection.connectionId });
+      if (res.rows?.length) await afterDealPush(repo, res.rows, installer, 'push', deps);
       await repo.audit({ event: 'csv_import', actor: 'webtrigger', detail: { accepted: res.accepted, rejected: res.rejected?.length ?? 0 } });
       return res.ok === false ? 'bad-request' : 'accepted';
     }
     const body = typeof request.body === 'string' ? JSON.parse(request.body || '{}') : request.body ?? {};
     const res = body.dealId ? await push(body, { connectionId: connection.connectionId }) : await hubspot(body, { connectionId: connection.connectionId });
     if (!res?.ok) return 'bad-request';
-    if (res.row) await afterDealPush(repo, res.row, installer, 'push', deps);
-    for (const row of res.rows ?? []) await afterDealPush(repo, row, installer, 'push', deps);
+    const rows = [res.row, ...(res.rows ?? [])].filter(Boolean);
+    if (rows.length) await afterDealPush(repo, rows, installer, 'push', deps);
     return 'accepted';
   } catch (e) {
     console.log('[push] rejected:', e.message);
@@ -481,7 +487,7 @@ export async function importCsv({ csv, accountId }, deps = {}) {
   const connection = await getConnection();
   if (!connection?.connectionId) return { ok: false, message: 'Connect "Batsy CRM feed" first.' };
   const res = await graphImportCsv(csv ?? '', { connectionId: connection.connectionId });
-  for (const row of res.rows ?? []) await afterDealPush(repo, row, accountId, 'csv', deps);
+  if (res.rows?.length) await afterDealPush(repo, res.rows, accountId, 'csv', deps);
   await repo.audit({ event: 'csv_import', actor: accountId, detail: { accepted: res.accepted, rejected: res.rejected?.length ?? 0 } });
   return { ok: res.ok !== false, ...res, message: res.ok === false ? res.error : `Imported ${res.accepted ?? 0} objects into the Teamwork Graph.` };
 }

@@ -123,8 +123,8 @@ export async function upsertDeal(d, runId = null, at = nowSql()) {
     `INSERT INTO crm_deals (deal_id, domain, account_name, name, stage, is_closed, is_won, closed_at, amount, currency, owner_account_ids, partner_id, url, amount_source, last_updated_at, refresh_run, refreshed_at, graph_id)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE domain = COALESCE(VALUES(domain), domain), account_name = VALUES(account_name), name = VALUES(name), stage = VALUES(stage),
-       is_closed = VALUES(is_closed), is_won = VALUES(is_won), closed_at = VALUES(closed_at), amount = VALUES(amount), currency = VALUES(currency),
-       owner_account_ids = VALUES(owner_account_ids), partner_id = VALUES(partner_id), url = VALUES(url), amount_source = VALUES(amount_source), last_updated_at = VALUES(last_updated_at),
+       is_closed = VALUES(is_closed), is_won = VALUES(is_won), closed_at = VALUES(closed_at), amount = COALESCE(VALUES(amount), amount), currency = COALESCE(VALUES(currency), currency),
+       owner_account_ids = VALUES(owner_account_ids), partner_id = VALUES(partner_id), url = VALUES(url), amount_source = COALESCE(VALUES(amount_source), amount_source), last_updated_at = VALUES(last_updated_at),
        refresh_run = COALESCE(VALUES(refresh_run), refresh_run), refreshed_at = VALUES(refreshed_at), graph_id = COALESCE(VALUES(graph_id), graph_id)`,
     d.dealId,
     d.domain ?? null,
@@ -307,7 +307,9 @@ const REG_COLUMNS = {
 };
 const DATE_FIELDS = new Set(['decidedAt', 'acceptedAt', 'protectedUntil']);
 
-export async function updateRegistration(regKey, patch) {
+// Returns true when a row changed. onlyIfStatus makes the write conditional, so two
+// people deciding at once cannot both succeed.
+export async function updateRegistration(regKey, patch, { onlyIfStatus } = {}) {
   const sets = [];
   const params = [];
   for (const [k, v] of Object.entries(patch)) {
@@ -319,8 +321,13 @@ export async function updateRegistration(regKey, patch) {
     else if (k === 'extended') params.push(v ? 1 : 0);
     else params.push(v ?? null);
   }
-  if (!sets.length) return;
-  await q(`UPDATE registrations SET ${sets.join(', ')} WHERE reg_key = ?`, ...params, regKey);
+  if (!sets.length) return false;
+  const guard = onlyIfStatus ? ' AND status = ?' : '';
+  const res = await sql
+    .prepare(`UPDATE registrations SET ${sets.join(', ')} WHERE reg_key = ?${guard}`)
+    .bindParams(...params, regKey, ...(onlyIfStatus ? [onlyIfStatus] : []))
+    .execute();
+  return res.rows.affectedRows > 0;
 }
 
 export async function getRegistration(regKey) {
@@ -527,7 +534,7 @@ export async function overlapsFor(domainHash) {
 export async function recordFeedDeals(deals, source) {
   for (const d of deals) {
     await q(
-      'INSERT INTO feed_deals (deal_id, amount, currency, source, written_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE amount = VALUES(amount), currency = VALUES(currency), source = VALUES(source), written_at = VALUES(written_at)',
+      'INSERT INTO feed_deals (deal_id, amount, currency, source, written_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE amount = COALESCE(VALUES(amount), amount), currency = COALESCE(VALUES(currency), currency), source = VALUES(source), written_at = VALUES(written_at)',
       d.dealId,
       d.amount ?? null,
       d.currency ?? null,

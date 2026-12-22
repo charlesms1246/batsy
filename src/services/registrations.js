@@ -98,6 +98,11 @@ export async function intake(issueKey, deps = {}) {
 
   const rules = ev.rules;
   const system = 'batsy';
+  // Without a known partner nothing is decided automatically: a person checks who it is for.
+  if (!partner && ev.verdict !== 'INVALID') {
+    await publishStatus(jira, reg);
+    return reg;
+  }
   switch (ev.verdict) {
     case 'INVALID':
       return close(reg, 'REJECT_INVALID', 'Domain could not be recognised', deps);
@@ -153,7 +158,7 @@ async function applyDecision(reg, decision, reason, actor, deps, partnerMessage 
     patch.protectedUntil = windowEnd(at, rules.windowDays);
     patch.remindedDays = [];
   }
-  await repo.updateRegistration(reg.regKey, patch);
+  if (!(await repo.updateRegistration(reg.regKey, patch, { onlyIfStatus: 'pending' }))) throw new Error('Already decided');
   await repo.audit({
     regKey: reg.regKey,
     event: 'decided',

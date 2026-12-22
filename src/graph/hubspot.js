@@ -3,6 +3,9 @@ import { accountObject, dealObject } from './objects.js';
 import { writeObjects } from './ingest.js';
 import { pushCrmChange } from './push.js';
 
+// A missing or blank amount stays unknown (null), never 0: 0 would be paid out as a real amount.
+const num = (v) => (v == null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
 const STAGES = {
   closedwon: 'Closed Won', closedlost: 'Closed Lost', appointmentscheduled: 'Qualification',
   qualifiedtobuy: 'Qualification', presentationscheduled: 'Proposal', decisionmakerboughtin: 'Negotiation',
@@ -36,8 +39,8 @@ export function hubspotToPayload(body, now = Date.now) {
     payload: {
       dealId: `hs-${id}`, name, domain: domain.domain, accountName: prop(body, 'company_name') ?? domain.domain,
       stage, isClosed: /^closed/i.test(stage), isWon: /won/i.test(stage), closedAt: iso(prop(body, 'closedate')),
-      amount: Number(prop(body, 'amount')) || 0, currency: prop(body, 'deal_currency_code') ?? 'USD',
-      partnerId: prop(body, 'partner') || null, ownerAccountIds: [], createdAt: created,
+      amount: num(prop(body, 'amount')), currency: prop(body, 'deal_currency_code') ?? null,
+      partnerId: prop(body, 'partner') || null, ownerAccountIds: null, createdAt: created,
     },
   };
 }
@@ -105,7 +108,7 @@ export function csvToObjects(text, now = Date.now) {
     deals.push({
       dealId: get(r, 'Deal Id'), name: get(r, 'Deal Name'), domain: d.domain, accountName: get(r, 'Account Name') || d.domain, stage,
       isClosed: closed, isWon: /won/i.test(stage), closedAt: closed ? iso(get(r, 'Close Date')) ?? at : null,
-      amount: Number(get(r, 'Amount')) || 0, currency: get(r, 'Currency') || 'USD',
+      amount: num(get(r, 'Amount')), currency: get(r, 'Currency') || 'USD',
       partnerId: get(r, 'Partner Id') || null, ownerAccountIds: [], createdAt: at, lastUpdatedAt: at,
     });
   });
@@ -119,6 +122,7 @@ export function csvToObjects(text, now = Date.now) {
 // Bounds a single import so one upload cannot exhaust the function's time or memory.
 export const MAX_CSV_BYTES = 1_000_000;
 export const MAX_CSV_ROWS = 5000;
+
 
 export async function importCsv(text, { connectionId, write = writeObjects, now } = {}) {
   if (String(text).length > MAX_CSV_BYTES) return { ok: false, error: `CSV is larger than ${MAX_CSV_BYTES} bytes`, accepted: 0, rejected: 0 };

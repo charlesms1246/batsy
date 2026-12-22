@@ -18,10 +18,11 @@ function world({ rules = {}, accounts = {} } = {}) {
     getRules: async () => state.rules,
     getIndexMeta: async () => ({ refreshedAt: new Date(clock.t - 60000).toISOString() }),
     accountFor: async (d) => state.accounts[d] ?? null,
+    listDeals: async () => Object.entries(state.accounts).flatMap(([dom, a]) => (a?.deals ?? []).map((d) => ({ ...d, domain: d.domain ?? dom }))),
     registrationsForDomain: async (d) => [...state.regs.values()].filter((r) => r.domain === d),
     getRegistration: async (k) => state.regs.get(k) ?? null,
     insertRegistration: async (r) => { state.regs.set(r.regKey, { remindedDays: [], extended: false, ...r }); },
-    updateRegistration: async (k, patch) => { Object.assign(state.regs.get(k), patch); },
+    updateRegistration: async (k, patch, o = {}) => { const r = state.regs.get(k); if (!r || (o.onlyIfStatus && r.status !== o.onlyIfStatus)) return false; Object.assign(r, patch); return true; },
     listRegistrations: async ({ status } = {}) => [...state.regs.values()].filter((r) => !status || r.status === status),
     listCredits: async () => state.credits,
     audit: async (row) => { state.audit.push(row); },
@@ -243,4 +244,24 @@ test('an expiring window prompts pending rivals once and decides nothing', async
   assert.equal(w.decided('REG-2').length, 0);
   await expireWindows(w.deps);
   assert.equal(w.state.audit.filter((a) => a.event === 'rival_expired').length, 1);
+});
+
+test('a request with no known partner stays pending; nothing is protected for nobody', async () => {
+  const w = world();
+  const reg = await w.submit('REG-90', 'stranger');
+  assert.equal(reg.status, 'pending');
+  assert.equal(w.decided('REG-90').length, 0);
+  // A real partner registering the same domain later is not blocked by it.
+  assert.equal((await w.submit('REG-91', 'pa-user')).status, 'accepted');
+});
+
+test('two people deciding at once: only the first decision is recorded', async () => {
+  const w = world({ accounts: { 'globex.com': account([openDeal()]) } });
+  await w.submit('REG-92', 'pa-user');
+  const both = await Promise.allSettled([
+    decideRegistration({ issueKey: 'REG-92', decision: 'ACCEPT_INFLUENCED', reason: 'co-sell', accountId: 'ae-1' }, w.deps),
+    decideRegistration({ issueKey: 'REG-92', decision: 'REJECT_EXISTING_DEAL', reason: 'ours', accountId: 'mgr' }, w.deps),
+  ]);
+  assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal(w.decided('REG-92').length, 1);
 });
