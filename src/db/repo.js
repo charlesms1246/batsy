@@ -399,8 +399,8 @@ const creditRow = (r) => ({
 export async function insertCredit(line, dealRead, actor) {
   const res = await sql
     .prepare(
-      `INSERT IGNORE INTO credits (reg_key, partner_id, deal_id, close_date, amount, currency, credit_type, rate, credit, period, reversal_of, reason, amount_source, deal_read, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT IGNORE INTO credits (reg_key, partner_id, deal_id, close_date, amount, currency, credit_type, rate, credit, period, reversal_of, generation, reason, amount_source, deal_read, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bindParams(
       line.regKey,
@@ -414,6 +414,7 @@ export async function insertCredit(line, dealRead, actor) {
       line.credit,
       line.period,
       line.reversalOf ?? 0,
+      line.generation ?? 0,
       line.reason ?? null,
       line.amountSource ?? null,
       dealRead ? JSON.stringify(dealRead) : null,

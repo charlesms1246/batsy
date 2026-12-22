@@ -55,6 +55,8 @@ export async function recomputeCredits({ accountId } = {}, deps = {}) {
     if (amt.amount == null) continue;
     const priced = { ...deal, amount: amt.amount, currency: amt.currency, amountSource: amt.amountSource };
     const line = creditLineFor({ ...reg, dealId: deal.dealId }, priced, rules);
+    // Earlier lines for this registration and deal that were reversed: the new line comes after them.
+    line.generation = existing.filter((l) => l.regKey === reg.regKey && l.dealId === deal.dealId && l.reversalOf != null).length;
     if (await repo.insertCredit(line, priced, accountId)) {
       result.created += 1;
       await repo.audit({ regKey: reg.regKey, event: 'credited', decision: reg.decision, actor: accountId ?? 'batsy', detail: { dealId: deal.dealId, credit: line.credit, amountSource: amt.amountSource } });

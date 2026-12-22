@@ -17,9 +17,10 @@ export function fakeRepo(init = {}) {
       return [...s.regs.values()].filter((r) => !want || want.includes(r.status));
     },
     feedAmounts: async (ids) => Object.fromEntries(ids.filter((id) => s.feed[id]).map((id) => [id, s.feed[id]])),
-    // The real unique key ignores NULL reversal_of, so only reversals can collide.
     insertCredit: async (line, dealRead) => {
-      if (line.reversalOf != null && s.credits.some((c) => c.regKey === line.regKey && c.dealId === line.dealId && c.reversalOf === line.reversalOf)) return false;
+      // Mirrors uq_credit (reg_key, deal_id, reversal_of, generation); originals store reversal_of 0.
+      const key = (c) => [c.regKey, c.dealId, c.reversalOf ?? 0, c.generation ?? 0].join('|');
+      if (s.credits.some((c) => key(c) === key(line))) return false;
       s.credits.push({ ...line, id: s.credits.length + 1, dealRead, reversalOf: line.reversalOf ?? null });
       return true;
     },

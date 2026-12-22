@@ -217,6 +217,8 @@ const TABLES = [
     )`,
   ],
   ['v015_crm_deals_graph_id', 'ALTER TABLE crm_deals ADD COLUMN graph_id VARCHAR(255)'],
+  // A deal can be won, lost and won again: each re-credit takes the next generation so the key allows it.
+  ['v016_credits_generation', 'ALTER TABLE credits ADD COLUMN generation INT NOT NULL DEFAULT 0, DROP INDEX uq_credit, ADD UNIQUE KEY uq_credit (reg_key, deal_id, reversal_of, generation)'],
 ];
 
 let runner = migrationRunner;

@@ -44,7 +44,7 @@ One Custom UI resource (`ui`, a Vite + React build in `static/app`) serves all f
 
 **Reads (as the signed-in agent).** Batsy reads through persisted Cypher queries run with `requestTeamworkGraph`:
 
-- **CRM index refresh:** customer orgs, then deals with their owners, paged 25 at a time. An incremental refresh reads only what changed. On the development site a full refresh read all 40 deals and 25 accounts back from the graph.
+- **CRM index refresh:** customer orgs, then deals with their owners, paged 25 at a time. An incremental refresh reads only what changed. On the development and production installs a full refresh read all 40 deals and 25 accounts back from the graph.
 - **Issue panel live read:** the account, its deals and owners, and the Teams messages for the request. The panel labels its source "Teamwork Graph (read as you)". Messages are matched by the request key in their text, and the panel says so, because the mention relationship returned no rows on the development site.
 - **Agreements and evidence:** agreements, plus optional reads of Loom videos, calendar events, managers and work items.
 
@@ -71,7 +71,7 @@ There are no outbound calls. The manifest declares no external fetch domains, an
    - 2 partner organisations, Partner A (demo) and Partner B (demo);
    - Partner A's earlier, accepted registration on `globex.com`.
    If the queries are not registered yet, the graph cannot be read back, so Load demo sources seeds the CRM index from the same demo data and says so.
-6. **Open the Partner ledger page** (Partner Deals project → Partner ledger). It refreshes the CRM index from the graph and stamps its age. Programme → *Graph status* runs the 12 graph probes; all 12 pass on the development site.
+6. **Open the Partner ledger page** (Partner Deals project → Partner ledger). It refreshes the CRM index from the graph and stamps its age. Programme → *Graph status* runs the 12 graph probes; all 12 pass on the development and production installs.
 
 ## How it works
 
@@ -97,7 +97,7 @@ There are no outbound calls. The manifest declares no external fetch domains, an
 
 ## Tests
 
-`npm test` runs **162 tests**, all passing (Node test runner). Among them:
+`npm test` runs **163 tests**, all passing (Node test runner). Among them:
 
 - **Verdict table (B1):** all **192 input combinations** are checked against an independent oracle. Each gets exactly one verdict, and every verdict is reachable.
 - **Partner-leak fuzz (B6):**
