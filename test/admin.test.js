@@ -47,7 +47,7 @@ test('an incremental refresh does not prune', async () => {
   const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
   Object.assign(process.env, env);
   try {
-    const repo = fakeRepo({ meta: { refreshedAt: new Date(Date.now() - 3600000).toISOString() } });
+    const repo = fakeRepo({ meta: { refreshedAt: new Date(Date.now() - 3600000).toISOString(), deals: 40 } });
     repo.s.state.lastFullRefresh = new Date().toISOString();
     const seen = [];
     const read = async (args) => { seen.push(args.since); return pages(1)(); };

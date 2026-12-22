@@ -47,7 +47,7 @@ export async function indexStatus(_args, deps = {}) {
 
 // One page of the CRM index refresh, read from the Teamwork Graph as the signed-in agent.
 // The front end calls this repeatedly, passing back the cursor, until done.
-export async function indexRefreshPage({ cursor, accountId, displayName }, deps = {}) {
+export async function indexRefreshPage({ cursor, full = false, accountId, displayName }, deps = {}) {
   const { repo, jira } = { ...defaults, ...deps };
   await requireStaff(jira, accountId);
   const state = cursor?.batsy ?? null;
@@ -56,7 +56,9 @@ export async function indexRefreshPage({ cursor, accountId, displayName }, deps 
     const meta = await repo.getIndexMeta();
     const lastFull = await repo.getState('lastFullRefresh');
     const incrementalReady = queryKey('dealsSince') && queryKey('orgsSince');
-    const fullDue = !lastFull || Date.now() - new Date(lastFull).getTime() > 86400000;
+    // Incremental reads filter on the CRM's own lastUpdated, which can predate the last refresh
+    // (late ingestion, reloaded data), so a manual refresh or an empty index always reads everything.
+    const fullDue = full || !(meta?.deals > 0) || !lastFull || Date.now() - new Date(lastFull).getTime() > 86400000;
     const since = incrementalReady && meta?.refreshedAt && !fullDue ? meta.refreshedAt : null;
     let knownNames;
     if (since) knownNames = Object.fromEntries((await repo.listAccounts()).filter((a) => a.name).map((a) => [a.name.toLowerCase(), a.domain]));

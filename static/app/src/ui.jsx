@@ -39,7 +39,7 @@ export function useFreshIndex({ recompute = false } = {}) {
         let cursor = null, pages = 0, done = false;
         setProgress(0);
         while (!done) {
-          const r = await call('index.refreshPage', { cursor });
+          const r = await call('index.refreshPage', { cursor, full: !!force });
           cursor = r.cursor ?? null; done = !!r.done; pages += 1;
           if (r.unavailable) setError(`Showing the last index: ${r.unavailable}`);
           setProgress(Math.min(95, pages * 20));

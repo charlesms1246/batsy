@@ -58,7 +58,7 @@ define('mdf.submit', (p, c) => admin.mdfSubmit({ ...p, accountId: c.accountId })
 define('index.status', () => admin.indexStatus(), 'agent');
 define('index.refreshPage', async (p, c) => {
   const me = await currentUser().catch(() => null);
-  return admin.indexRefreshPage({ cursor: p.cursor ?? null, accountId: c.accountId, displayName: me?.displayName ?? null });
+  return admin.indexRefreshPage({ cursor: p.cursor ?? null, full: p.full === true, accountId: c.accountId, displayName: me?.displayName ?? null });
 }, 'agent');
 // The issue panel acts only on the issue it is rendered on, never on a key from the payload.
 const panelIssue = (req) => {
