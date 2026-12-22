@@ -24,6 +24,8 @@ permissions:
     - read:servicedesk-request
     - write:servicedesk-request
     - manage:servicedesk-customer
+    - read:requesttype:jira-service-management
+    - write:requesttype:jira-service-management
     - read:graph:video:external
     - read:graph:work-item:external
     - read:graph:calendar-event:external
