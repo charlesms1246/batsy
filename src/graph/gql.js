@@ -6,7 +6,7 @@ const FRAGMENTS = {
   ExternalDeal: 'id externalId displayName description url accountName stage status isClosed dealClosedAt lastUpdatedAt',
   ExternalMessage: 'id externalId description createdAt',
   ExternalDocument: 'id externalId displayName title url lastUpdatedAt content { text }',
-  AtlassianUser: 'id',
+  AtlassianUser: 'id accountId',
   ExternalVideo: 'id displayName url durationInSeconds',
   ExternalWorkItem: 'id displayName description status',
   ExternalCalendarEvent: 'id startedAt attendees { user { ... on AtlassianUser { email } } }',
@@ -61,7 +61,8 @@ export async function runPage(name, types, { params, after, env, asUser } = {}) 
   }
   const rows = conn.edges.map((edge) => {
     const row = {};
-    for (const c of edge.node.columns) if (c.value?.data) row[c.key] = c.value.data;
+    // _nodeId is the graph node's own id, kept so diagnostics can show what a column matched.
+    for (const c of edge.node.columns) if (c.value?.data) row[c.key] = { _nodeId: c.value.id ?? null, ...c.value.data };
     return row;
   });
   return { rows, hasNextPage: !!conn.pageInfo?.hasNextPage, endCursor: conn.pageInfo?.endCursor ?? null };

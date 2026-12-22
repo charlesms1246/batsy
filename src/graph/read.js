@@ -1,13 +1,13 @@
 import { normaliseDomain } from '../core/domain.js';
 import { runPage } from './gql.js';
-import { PARTNER_TOKEN, ACCOUNT_TOKEN } from './objects.js';
+import { PARTNER_TOKEN, ACCOUNT_TOKEN, OWNER_TOKEN } from './objects.js';
 import { isBenchDomain, isBenchDeal } from './bench.js';
 
 const CRM_HOST = /salesforce|force\.com|hubspot|pipedrive|zoho|crm\./i;
 const MAX_SCAN_PAGES = 8;
 
 // ari:cloud:identity::user/712020:abc -> "712020:abc"
-const userAccountId = (node) => (node?.id ? String(node.id).split('user/')[1] ?? null : null);
+const userAccountId = (node) => node?.accountId ?? (node?.id ? String(node.id).split('user/')[1] ?? null : null);
 
 function domainFrom(candidate) {
   if (!candidate) return null;
@@ -50,7 +50,7 @@ export function mapDeal(node, ownerNode) {
   const stage = node.stage ?? null;
   const isClosed = node.isClosed ?? /^closed|won|lost/i.test(`${stage} ${node.status}`);
   const isWon = isClosed && (/^won$/i.test(node.status ?? '') || /won/i.test(stage ?? ''));
-  const owner = userAccountId(ownerNode);
+  const owner = userAccountId(ownerNode) ?? node.description?.match(OWNER_TOKEN)?.[1] ?? null;
   return {
     dealId: node.externalId || node.id,
     graphId: node.id ?? null,

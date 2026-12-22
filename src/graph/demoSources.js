@@ -106,8 +106,8 @@ export function demoSeed({ installerAccountId = null } = {}) {
 
 // Same ids and same sequence number on every run, so a second click rewrites identical
 // objects. Raise DEMO_SEQ whenever the demo payload changes, or the graph keeps the old copy.
-// 2: deal descriptions carry acct:<domain>.
-export const DEMO_SEQ = 2;
+// 2: deal descriptions carry acct:<domain>. 3: and owner:<accountId>.
+export const DEMO_SEQ = 3;
 export async function loadDemoSources({ installerAccountId, connectionId, issueKey, seq = DEMO_SEQ }, { write = writeObjects, store } = {}) {
   const id = connectionId ?? (await getConnection(store))?.connectionId;
   if (!id) return { error: 'not connected' };

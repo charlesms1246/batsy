@@ -61,6 +61,22 @@ export const QUERIES = {
     cypher: 'MATCH (u:AtlassianUser {ari: $userAri})-[:atlassian_user_attended_calendar_events]->(e:ExternalCalendarEvent) RETURN e',
     params: [{ name: 'userAri', type: 'ARI', required: true }],
   },
+  // Diagnostics: what messages and deals are linked to, by node type.
+  messagesAll: {
+    env: 'TWG_QUERY_MESSAGES_ALL',
+    cypher: 'MATCH (m:ExternalMessage) RETURN m',
+    params: [],
+  },
+  messageLinks: {
+    env: 'TWG_QUERY_MESSAGE_LINKS',
+    cypher: 'MATCH (m:ExternalMessage)--(x) RETURN m, x',
+    params: [],
+  },
+  dealLinks: {
+    env: 'TWG_QUERY_DEAL_LINKS',
+    cypher: 'MATCH (d:ExternalDeal)--(x) RETURN d, x',
+    params: [],
+  },
   documents: {
     env: 'TWG_QUERY_DOCUMENTS',
     cypher: 'MATCH (d:ExternalDocument) RETURN d',

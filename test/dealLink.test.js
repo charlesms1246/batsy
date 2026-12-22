@@ -61,3 +61,23 @@ test('a full refresh that maps no deals keeps the existing deals and says why', 
   assert.equal(repo.s.calls.filter((c) => c[0] === 'prune').length, 0);
   assert.match(last.unavailable, /none could be linked to an account/);
 });
+
+test('the deal owner comes from the user node accountId, its ARI, or the description token', async () => {
+  const { mapDeal } = await import('../src/graph/read.js');
+  const o = dealObject({ dealId: 'DL-1', name: 'G', domain: 'globex.com', ownerAccountIds: ['712020:ab-cd'], stage: 'Proposal', createdAt: 't' });
+  assert.equal(o.description, 'G acct:globex.com owner:712020:ab-cd');
+  assert.deepEqual(mapDeal({ externalId: 'DL-1', description: o.description }).ownerAccountIds, ['712020:ab-cd']);
+  assert.deepEqual(mapDeal({ externalId: 'DL-1' }, { id: 'opaque-node-id', accountId: '5b10:x' }).ownerAccountIds, ['5b10:x']);
+  assert.deepEqual(mapDeal({ externalId: 'DL-1' }, { id: 'ari:cloud:identity::user/712020:ef' }).ownerAccountIds, ['712020:ef']);
+});
+
+test('the deal-links diagnostic names linked node types with a sample id', async () => {
+  const { runProbes } = await import('../src/graph/probe.js');
+  const asUser = async (_q, v) => (v.queryKey === 'dl'
+    ? { data: { customQuery: { edges: [{ node: { columns: [{ key: 'd', value: { id: 'n1', data: { __typename: 'ExternalDeal' } } }, { key: 'x', value: { id: 'ari:cloud:identity::user/1', data: { __typename: 'AtlassianUser' } } }] } }], pageInfo: {} } } }
+    : { errors: [{ message: 'not here' }] });
+  const probes = await runProbes({}, { env: { TWG_QUERY_DEAL_LINKS: 'dl' }, asUser });
+  const d3 = probes.find((p) => p.name === 'D3: deal links');
+  assert.equal(d3.ok, true);
+  assert.equal(d3.detail, 'AtlassianUser ×1 (ari:cloud:identity::user/1)');
+});

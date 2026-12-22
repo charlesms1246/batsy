@@ -72,6 +72,6 @@ test('salesforce banner shows only when connected with zero deals', async () => 
 
 test('probes return one entry per check and mark unregistered queries red', async () => {
   const out = await runProbes({}, { env: {}, asUser: async () => ({}) });
-  assert.equal(out.length, 11);
+  assert.equal(out.length, 14);
   assert.ok(out.every((p) => p.ok === false && 'ms' in p && 'rows' in p && p.name));
 });

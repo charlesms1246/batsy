@@ -6,6 +6,8 @@ const CRM_URL = 'https://crm.example.com';
 export const PARTNER_TOKEN = /partner:([a-z0-9-]+)/i;
 // The read API withholds ExternalDeal.accountName (PII), so deals carry their account's domain.
 export const ACCOUNT_TOKEN = /acct:([a-z0-9.-]+\.[a-z]{2,})/i;
+// The owner as well, for when the owns-deals relationship is not readable.
+export const OWNER_TOKEN = /owner:([A-Za-z0-9:-]+)/;
 
 export const workspacePermissions = () => [
   { accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] },
@@ -56,7 +58,7 @@ export function dealObject(d, seq = 1) {
     id: d.dealId,
     updateSequenceNumber: seq,
     displayName: d.name,
-    description: [d.name, d.domain && `acct:${d.domain}`, d.partnerId && `partner:${d.partnerId}`].filter(Boolean).join(' '),
+    description: [d.name, d.domain && `acct:${d.domain}`, d.partnerId && `partner:${d.partnerId}`, d.ownerAccountIds?.[0] && `owner:${d.ownerAccountIds[0]}`].filter(Boolean).join(' '),
     url: `${CRM_URL}/deals/${d.dealId}`,
     createdAt: d.createdAt,
     lastUpdatedAt: d.lastUpdatedAt || d.createdAt,
