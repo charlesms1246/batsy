@@ -153,9 +153,10 @@ export async function scorecard(_args, deps = {}) {
       const cycles = won
         .map((l) => {
           const r = mine.find((x) => x.regKey === l.regKey);
-          return r?.createdAt && l.closeDate ? (new Date(l.closeDate) - new Date(r.createdAt)) / DAY : null;
+          // The close date has no time of day, so a same-day close counts as 0 days.
+          return r?.createdAt && l.closeDate ? Math.max(0, (new Date(l.closeDate) - new Date(r.createdAt)) / DAY) : null;
         })
-        .filter((n) => n != null && n >= 0);
+        .filter((n) => n != null);
       const sum = (t) => Math.round(won.filter((l) => l.creditType === t).reduce((s, l) => s + l.credit, 0) * 100) / 100;
       return {
         partnerId: p.id,

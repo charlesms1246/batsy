@@ -253,11 +253,11 @@ async function ensureDemoRegistration({ repo, jira, now }, desk, partner, accoun
 export async function loadDemo({ accountId }, deps = {}) {
   const { repo, jira } = { ...defaults, ...deps };
   await requireStaff(jira, accountId);
-  const connection = await getConnection();
+  const connection = await getConnection(repo);
   if (!connection?.connectionId) {
     return { ok: false, message: 'Connect "Batsy CRM feed" first: Atlassian Administration → Apps → Connected apps → Batsy → Connections → Connect.' };
   }
-  await setInstaller({ accountId });
+  await setInstaller({ accountId }, repo);
   const desk = await serviceDesk(jira);
   if (!desk) return { ok: false, message: 'Create a Jira Service Management project first (for example "Partner Deals", key REG).' };
 
@@ -270,7 +270,7 @@ export async function loadDemo({ accountId }, deps = {}) {
     partners.push({ ...p, orgId: org.id });
   }
   const earlierKey = await ensureDemoRegistration({ ...defaults, ...deps }, desk, partners.find((p) => p.id === seed.registrations[0].partnerId), accountId);
-  const written = await loadDemoSources({ installerAccountId: accountId, connectionId: connection.connectionId, issueKey: earlierKey });
+  const written = await loadDemoSources({ installerAccountId: accountId, connectionId: connection.connectionId, issueKey: earlierKey }, { write: deps.write });
   if (written.error) return { ok: false, message: written.error };
   await repo.recordFeedDeals(seed.deals, 'demo');
   const state = (await repo.getState('demo')) ?? {};

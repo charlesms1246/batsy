@@ -13,6 +13,7 @@ export default function PortalDetail({ ctx }) {
   if (error) return <div className="wrap"><Msg tone="bad">{error}</Msg></div>;
   const d = data || {};
   const lines = d.creditLines || [];
+  const amounts = lines.some((l) => l.amount != null);
   const left = d.daysLeft ?? (d.protectedUntil ? daysLeft(d.protectedUntil) : null);
   return (
     <div className="wrap">
@@ -23,8 +24,8 @@ export default function PortalDetail({ ctx }) {
       )}
       {lines.length > 0 && <>
         <h3 className="gap">Your credit</h3>
-        <table><thead><tr><th>Period</th><th>Type</th><th className="num">Amount</th></tr></thead>
-          <tbody>{lines.map((l, i) => <tr key={l.id || i}><td>{l.period}</td><td>{l.kind || l.type}</td><td className="num">{money(l.amount)} {l.currency || ''}</td></tr>)}</tbody></table>
+        <table><thead><tr><th>Period</th><th>Type</th>{amounts && <th className="num">Amount</th>}</tr></thead>
+          <tbody>{lines.map((l, i) => <tr key={l.id || i}><td>{l.period}</td><td>{l.kind || l.type}</td>{amounts && <td className="num">{money(l.amount)} {l.currency || ''}</td>}</tr>)}</tbody></table>
       </>}
       {d.mdf && <Mdf mdf={d.mdf} onSubmitted={reload} />}
     </div>
