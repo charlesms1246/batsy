@@ -44,8 +44,8 @@ modules:
         syncFidelity: upsert
         supportsIncrementalSync: false
       icons:
-        light: https://developer.atlassian.com/platform/forge/images/icons/forge.svg
-        dark: https://developer.atlassian.com/platform/forge/images/icons/forge.svg
+        light: resource:ui;batsy-logo.svg
+        dark: resource:ui;batsy-logo.svg
       objectTypes:
         - atlassian:deal
         - atlassian:customer-org
@@ -76,19 +76,21 @@ modules:
   jira:issuePanel:
     - key: issue-check
       title: Registration check
-      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      icon: resource:ui;batsy-logo.svg
       resource: ui
       resolver:
         function: resolver
   jira:projectPage:
     - key: ledger-page
       title: Partner ledger
+      icon: resource:ui;batsy-logo.svg
       resource: ui
       resolver:
         function: resolver
   jira:adminPage:
     - key: admin-programme
       title: Programme
+      icon: resource:ui;batsy-logo.svg
       resource: ui
       resolver:
         function: resolver
@@ -137,6 +139,7 @@ modules:
   rovo:agent:
     - key: partner-desk
       name: Partner desk
+      icon: resource:ui;batsy-logo.svg
       description: Answers programme managers' questions about partner credit, expiring protection, rejected registrations and deals waiting on an account executive.
       prompt: |
         You are Partner desk, a read-only assistant for the partner programme team on Jira Service Management.
