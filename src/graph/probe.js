@@ -39,7 +39,7 @@ export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } 
     }),
     timed('Accounts readable', async () => {
       const p = await runPage('orgs', ['ExternalCustomerOrg'], deps);
-      const withDomain = p.rows.filter((r) => mapOrg(r.o).domain).length;
+      const withDomain = p.rows.filter((r) => mapOrg(r.o)?.domain).length;
       return fromPage(p, () => withDomain > 0, `${withDomain} of ${p.rows.length} accounts yield a domain`);
     }),
     timed('E: partner field readable', async () => {
@@ -50,7 +50,7 @@ export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } 
     timed('J1: message mentions issue', async () => {
       if (!issueAri) return { ok: false, rows: 0, detail: 'no issue to test against' };
       const p = await runPage('messages', ['ExternalMessage'], { params: { issueAri }, ...deps });
-      if (p.error || p.rows.length) return fromPage(p, undefined, p.rows[0] ? mapMessage(p.rows[0].m).text.slice(0, 60) : '');
+      if (p.error || p.rows.length) return fromPage(p, undefined, p.rows[0]?.m ? mapMessage(p.rows[0].m).text.slice(0, 60) : '');
       // The relationship gave nothing: report what the issue-key text match finds instead.
       const r = issueKey ? await readMessages({ issueAri, issueKey }, deps) : { items: [] };
       return r.items.length

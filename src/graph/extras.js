@@ -12,7 +12,13 @@ async function collect(name, types, params, pick, deps) {
   for (let i = 0; i < MAX_PAGES; i++) {
     const page = await runPage(name, types, { params, after, ...deps });
     if (page.error) return unavailable(page.error);
-    for (const r of page.rows) { const v = pick(r); if (v) items.push(v); }
+    for (const r of page.rows) {
+      // Rows the graph withheld arrive without their column; skip them rather than fail the read.
+      if (!Object.keys(r).length) continue;
+      let v = null;
+      try { v = pick(r); } catch { v = null; }
+      if (v) items.push(v);
+    }
     if (!page.hasNextPage) return { available: true, items, truncated: false };
     after = page.endCursor;
   }

@@ -92,3 +92,10 @@ test('rows without a deal column are skipped, not fatal', async () => {
   const { mapDeal } = await import('../src/graph/read.js');
   assert.equal(mapDeal(undefined, { id: 'u' }), null);
 });
+
+test('every graph mapper tolerates a missing node', async () => {
+  const { mapOrg, mapMessage, mapAgreement } = await import('../src/graph/read.js');
+  assert.equal(mapOrg(undefined), null);
+  assert.equal(mapMessage(undefined), null);
+  assert.equal(mapAgreement(undefined), null);
+});

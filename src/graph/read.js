@@ -18,6 +18,7 @@ function domainFrom(candidate) {
 // Customer org node -> plain account. The API does not expose websiteUrl, so the
 // domain comes from the first source that yields one.
 export function mapOrg(node) {
+  if (!node) return null;
   const url = node.url ? safeHost(node.url) : null;
   const ext = node.externalId?.startsWith('acct:') ? node.externalId.slice(5) : null;
   const domain =
@@ -122,7 +123,7 @@ export async function readIndexPage({ cursor, since, knownNames, skipBench } = {
     const names = { ...c.names };
     for (const r of page.rows) {
       const org = mapOrg(r.o);
-      if (!org.domain || (skipBench && isBenchDomain(org.domain))) continue;
+      if (!org?.domain || (skipBench && isBenchDomain(org.domain))) continue;
       names[org.accountName.toLowerCase()] = org.domain;
       rows.push(org);
     }
@@ -169,6 +170,7 @@ async function scan(name, types, deps, keep) {
 }
 
 export function mapMessage(node) {
+  if (!node) return null;
   return { id: node.externalId || node.id, text: node.description ?? '', url: node.url ?? null, createdAt: node.createdAt ?? null };
 }
 
@@ -199,13 +201,14 @@ export async function readMessages({ issueAri, issueKey }, deps = {}) {
   const re = keyPattern(issueKey);
   const scanned = await pages('messagesAll', {}, deps, (r) => {
     const m = mapMessage(r.m);
-    return re.test(m.text) ? { ...m, matchedBy: BY_KEY_IN_TEXT } : null;
+    return m && re.test(m.text) ? { ...m, matchedBy: BY_KEY_IN_TEXT } : null;
   });
   if (scanned.error) return { items: [], error: typed.error ?? scanned.error };
   return scanned;
 }
 
 export function mapAgreement(node) {
+  if (!node) return null;
   const title = node.title || node.displayName || '';
   const partnerId = title.match(PARTNER_TOKEN)?.[1]?.toLowerCase() ?? null;
   return partnerId ? { partnerId, title: title.replace(PARTNER_TOKEN, '').trim(), url: node.url ?? null, signedAt: node.lastUpdatedAt ?? null } : null;
@@ -228,7 +231,7 @@ export async function issueLive({ domain, issueKey, issueAri, accountName, partn
   let account = null;
   let orgError = null;
   if (!name) {
-    const orgs = await scan('orgs', ORG_TYPES, deps, (r) => { const o = mapOrg(r.o); return o.domain === d.domain ? o : null; });
+    const orgs = await scan('orgs', ORG_TYPES, deps, (r) => { const o = mapOrg(r.o); return o?.domain === d.domain ? o : null; });
     account = orgs.items[0] ?? null;
     name = account?.accountName;
     orgError = orgs.error ?? null;
