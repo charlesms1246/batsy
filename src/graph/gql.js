@@ -65,7 +65,9 @@ export async function runPage(name, types, { params, after, env, asUser } = {}) 
     for (const c of edge.node.columns) if (c.value?.data) row[c.key] = { _nodeId: c.value.id ?? null, ...c.value.data };
     return row;
   });
-  const bare = conn.edges.flatMap((e) => e.node.columns).find((c) => !c.value?.data || Object.keys(c.value.data).length <= 1);
-  if (bare) console.log(`[graph] ${name}: column without node data`, JSON.stringify(bare).slice(0, 400), JSON.stringify(body?.extensions ?? null).slice(0, 300));
+  const cols = conn.edges.flatMap((e) => e.node.columns).filter((c) => /activation\//.test(c.value?.id ?? ''));
+  const byAct = {};
+  for (const c of cols) { const a = c.value.id.match(/activation\/([\w-]{8})/)[1]; const k = c.value.data ? 'data' : 'null'; byAct[a] = { ...byAct[a], [k]: (byAct[a]?.[k] ?? 0) + 1 }; }
+  if (cols.some((c) => !c.value.data)) console.log(`[graph] ${name}: nodes by activation`, JSON.stringify(byAct), `hasNext=${!!conn.pageInfo?.hasNextPage}`);
   return { rows, hasNextPage: !!conn.pageInfo?.hasNextPage, endCursor: conn.pageInfo?.endCursor ?? null };
 }
