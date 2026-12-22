@@ -23,6 +23,8 @@ const day = (v) => (v ? String(v).slice(0, 10) : '');
 const who = (o) => (o ? (o.isYou ? 'You' : o.name || '—') : '—');
 
 const Card = ({ title, children }) => <div className="card">{title && <h3>{title}</h3>}{children}</div>;
+// Context below the decision is flat: a rule and a quiet heading, not another box.
+const Section = ({ title, children }) => <section className="sect">{title && <h3>{title}</h3>}{children}</section>;
 
 export default function IssuePanel({ ctx }) {
   const issueKey = ctx.extension?.issue?.key;
@@ -55,21 +57,21 @@ function Check({ issueKey, stamp }) {
     <Summary d={d} statusLabel={statusLabel} statusTone={statusTone} verdictLabel={verdictLabel} verdictTone={verdictTone} />
     {d.status === 'pending' && <Decide issueKey={issueKey} onDone={reload} />}
 
-    <Card title={d.account?.name || d.domain}>
-      <div className="row small sub">{d.domain}{d.account?.isCustomer && <Lozenge tone="info">Customer</Lozenge>}</div>
-      {deals.length > 0 && <table className="gap"><thead><tr><th>Open deal</th><th>Stage</th><th className="num">Amount</th><th>Owner</th></tr></thead>
+    <Section title={d.account?.name || d.domain}>
+      <div className="row small sub" style={{ marginBottom: 4 }}>{d.domain}{d.account?.isCustomer && <Lozenge tone="info">Customer</Lozenge>}</div>
+      {deals.length > 0 && <table><thead><tr><th>Open deal</th><th>Stage</th><th className="num">Amount</th><th>Owner</th></tr></thead>
         <tbody>{deals.map((x) => <tr key={x.id}><td>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.name}</a> : x.name}</td><td>{x.stage}</td><td className="num">{money(x.amount)}</td><td>{who(x.owner)}</td></tr>)}</tbody></table>}
-      {!deals.length && <div className="small sub gap">No open deal.</div>}
-    </Card>
+      {!deals.length && <div className="small sub">No open deal.</div>}
+    </Section>
 
-    {others.length > 0 && <Card title="Other registrations">
+    {others.length > 0 && <Section title="Other registrations">
       <table><tbody>{others.map((o) => <tr key={o.key}><td>{o.key}</td><td>{o.partner}</td><td><Lozenge tone={(STATUS[o.status] ?? [])[1]}>{(STATUS[o.status] ?? [o.status])[0]}</Lozenge></td><td className="num sub">{day(o.at)}</td></tr>)}</tbody></table>
-    </Card>}
+    </Section>}
 
-    {(d.possibleMatches?.length > 0 || d.overlaps?.length > 0) && <Card title="Possible matches">
+    {(d.possibleMatches?.length > 0 || d.overlaps?.length > 0) && <Section title="Possible matches">
       {d.possibleMatches?.map((m) => <Meter key={m.domain} label={`${m.name} · ${m.domain}`} figure={`${Math.round(m.score * 100)}%`} value={m.score * 100} tone={m.score >= 0.8 ? 'warn' : ''} />)}
       {d.overlaps?.map((o, i) => <div key={i} className="small gap">On <strong>{o.partnerName}</strong>'s account list <Lozenge>{o.status}</Lozenge></div>)}
-    </Card>}
+    </Section>}
 
     {teams.length > 0 && <Teams teams={teams} />}
     <Evidence ev={d.evidence} agreement={d.agreement} />
@@ -125,10 +127,10 @@ function Decide({ issueKey, onDone }) {
 function Teams({ teams }) {
   const [all, setAll] = useState(false);
   const shown = all ? teams : teams.slice(0, 3);
-  return <Card title={`Teams threads (${teams.length})`}>
+  return <Section title={`Teams threads (${teams.length})`}>
     <div className="msgs">{shown.map((m, i) => <div key={i} className="small"><span className="sub">{fmtDate(m.at)}</span><div>{m.text}</div></div>)}</div>
     {teams.length > 3 && <Btn kind="link" small onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${teams.length}`}</Btn>}
-  </Card>;
+  </Section>;
 }
 
 function Extend({ issueKey, onDone }) {
@@ -161,7 +163,7 @@ function Evidence({ ev, agreement }) {
   if (ev.manager?.available) rows.push(["Owner's manager", ev.manager.manager?.name ?? ev.manager.manager?.displayName ?? '—']);
   if (ev.calendar?.available) rows.push(['Partner met customer', ev.calendar.influenced ? 'Yes' : 'No']);
   if (!rows.length) return null;
-  return <Card title="Evidence"><dl className="kv small" style={{ margin: 0 }}>{rows.flatMap(([k, v]) => [<dt key={`k${k}`}>{k}</dt>, <dd key={`v${k}`}>{v}</dd>])}</dl></Card>;
+  return <Section title="Evidence"><dl className="kv small" style={{ margin: 0 }}>{rows.flatMap(([k, v]) => [<dt key={`k${k}`}>{k}</dt>, <dd key={`v${k}`}>{v}</dd>])}</dl></Section>;
 }
 
 function Audit({ audit }) {

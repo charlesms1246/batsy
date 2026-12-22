@@ -53,7 +53,7 @@ function Body({ stamp }) {
     {d.queue && <div className="grid">
       {QUEUE.map(([k, l, tone]) => {
         const n = d.queue[k] ?? 0;
-        return <div className="card" key={k} style={{ marginTop: 0 }}><div className={`stat ${n ? '' : 'zero'}`}>{n}</div><div className="small sub">{tone && n > 0 && <span className={`dot ${tone}`} />}{l}</div></div>;
+        return <div className="tile" key={k}><div className={`stat ${n ? '' : 'zero'}`}>{n}</div><div className="small sub">{tone && n > 0 && <span className={`dot ${tone}`} />}{l}</div></div>;
       })}
     </div>}
 
