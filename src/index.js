@@ -6,7 +6,7 @@ import { intake, decideRegistration, extendWindow, expireWindows } from './servi
 import { issueCheck } from './services/issue.js';
 import { recomputeCredits, ledgerGet, exportPayout, exportAttribution, ledgerReplay, scorecard } from './services/ledger.js';
 import * as admin from './services/admin.js';
-import { currentUser } from './services/jira.js';
+import { currentUser, isStaff } from './services/jira.js';
 
 // The package is CommonJS; the bundler and plain Node expose its default differently.
 const Resolver = ResolverModule.default ?? ResolverModule;
@@ -16,9 +16,21 @@ const ctx = (req) => ({ accountId: req.context.accountId ?? null, cloudId: req.c
 // The first call after install can arrive before the queued migration has run.
 const missingTable = (e) => /doesn't exist|no such table|Unknown table/i.test(e?.message ?? '');
 
-const define = (name, fn) =>
+const PORTAL_MODULES = new Set(['portal-create', 'portal-detail']);
+const AGENT_MODULES = new Set(['issue-check', 'ledger-page', 'admin-programme']);
+
+// Every resolver is reachable from every module's iframe, so each one declares the
+// surface it serves: portal calls must come from a portal module; agent calls from an
+// agent module and a licensed user. A portal user therefore cannot reach ledger data.
+const define = (name, fn, surface) =>
   resolver.define(name, async (req) => {
     try {
+      const moduleKey = req.context.moduleKey;
+      if (surface === 'portal' && !PORTAL_MODULES.has(moduleKey)) throw new Error('Not available here');
+      if (surface === 'agent') {
+        if (!AGENT_MODULES.has(moduleKey)) throw new Error('Not available here');
+        if (!(await isStaff(req.context.accountId))) throw new Error('Only licensed users can do this');
+      }
       try {
         return await fn(req.payload ?? {}, ctx(req), req);
       } catch (e) {
@@ -34,47 +46,47 @@ const define = (name, fn) =>
   });
 
 // Portal (customers and anonymous users; answers come from Forge SQL only)
-define('portal.check', (p, c) => portalCheck({ domain: p.domain, actingFor: p.actingFor, accountId: c.accountId }));
-define('portal.context', (_p, c) => portalContext({ accountId: c.accountId }));
-define('portal.detail', (p, c, req) => portalDetail({ issueKey: p.issueKey ?? req.context.extension?.request?.key ?? req.context.extension?.issue?.key, accountId: c.accountId }));
-define('mdf.submit', (p, c) => admin.mdfSubmit({ ...p, accountId: c.accountId }));
+define('portal.check', (p, c) => portalCheck({ domain: p.domain, actingFor: p.actingFor, accountId: c.accountId }), 'portal');
+define('portal.context', (_p, c) => portalContext({ accountId: c.accountId }), 'portal');
+define('portal.detail', (p, c, req) => portalDetail({ issueKey: p.issueKey ?? req.context.extension?.request?.key ?? req.context.extension?.issue?.key, accountId: c.accountId }), 'portal');
+define('mdf.submit', (p, c) => admin.mdfSubmit({ ...p, accountId: c.accountId }), 'portal');
 
 // Agents
-define('index.status', () => admin.indexStatus());
+define('index.status', () => admin.indexStatus(), 'agent');
 define('index.refreshPage', async (p, c) => {
   const me = await currentUser().catch(() => null);
   return admin.indexRefreshPage({ cursor: p.cursor ?? null, accountId: c.accountId, displayName: me?.displayName ?? null });
-});
-define('issue.check', (p, c, req) => issueCheck({ issueKey: p.issueKey ?? req.context.extension?.issue?.key, accountId: c.accountId, cloudId: c.cloudId }));
-define('issue.decide', (p, c) => decideRegistration({ issueKey: p.issueKey, decision: p.decision, reason: p.reason, accountId: c.accountId }));
-define('issue.extend', (p, c) => extendWindow({ issueKey: p.issueKey, reason: p.reason, accountId: c.accountId }));
-define('ledger.recompute', (_p, c) => recomputeCredits({ accountId: c.accountId }));
-define('ledger.get', (p) => ledgerGet({ period: p.period }));
-define('ledger.replay', (p) => ledgerReplay({ period: p.period }));
-define('ledger.scorecard', () => scorecard());
-define('export.payout', (p) => exportPayout({ period: p.period }));
-define('export.attribution', (p) => exportAttribution({ period: p.period }));
+}, 'agent');
+define('issue.check', (p, c, req) => issueCheck({ issueKey: p.issueKey ?? req.context.extension?.issue?.key, accountId: c.accountId, cloudId: c.cloudId }), 'agent');
+define('issue.decide', (p, c) => decideRegistration({ issueKey: p.issueKey, decision: p.decision, reason: p.reason, accountId: c.accountId }), 'agent');
+define('issue.extend', (p, c) => extendWindow({ issueKey: p.issueKey, reason: p.reason, accountId: c.accountId }), 'agent');
+define('ledger.recompute', (_p, c) => recomputeCredits({ accountId: c.accountId }), 'agent');
+define('ledger.get', (p) => ledgerGet({ period: p.period }), 'agent');
+define('ledger.replay', (p) => ledgerReplay({ period: p.period }), 'agent');
+define('ledger.scorecard', () => scorecard(), 'agent');
+define('export.payout', (p) => exportPayout({ period: p.period }), 'agent');
+define('export.attribution', (p) => exportAttribution({ period: p.period }), 'agent');
 
 // Programme admin
-define('admin.getRules', () => admin.getRules());
-define('admin.saveRules', (p, c) => admin.saveRules({ rules: p.rules ?? p, accountId: c.accountId }));
-define('admin.partners.list', () => admin.partnersList());
-define('admin.partners.save', (p, c) => admin.partnersSave({ partners: p.partners, accountId: c.accountId }));
-define('admin.setup', (_p, c) => admin.setupRequestType({ accountId: c.accountId }));
-define('admin.loadDemo', (_p, c) => admin.loadDemo({ accountId: c.accountId }));
-define('admin.simulateClose', (p, c) => admin.simulateClose({ dealId: p.dealId, won: p.won, accountId: c.accountId }));
-define('admin.connectorStatus', () => admin.connectorStatus());
-define('admin.graphStatus', (_p, c) => admin.graphStatus({ accountId: c.accountId, cloudId: c.cloudId }));
-define('admin.verdictTable', () => admin.verdictTable());
-define('admin.partnerView', () => admin.partnerView());
-define('admin.push', (_p, c) => admin.pushSettings({ accountId: c.accountId }));
-define('admin.push.rotate', (_p, c) => admin.rotatePushSecret({ accountId: c.accountId }));
-define('admin.importCsv', (p, c) => admin.importCsv({ csv: p.csv, accountId: c.accountId }));
-define('admin.benchmark', (p, c) => admin.benchmark({ action: p.action, count: p.count, accountId: c.accountId }));
-define('admin.mdf.list', () => admin.mdfList());
-define('admin.mdf.decide', (p, c) => admin.mdfDecide({ claimKey: p.claimKey, status: p.status, accountId: c.accountId }));
-define('admin.mdf.budget', (p, c) => admin.mdfBudget({ ...p, accountId: c.accountId }));
-define('admin.overlaps.upload', (p, c) => admin.overlapsUpload({ partnerId: p.partnerId, rows: p.rows, accountId: c.accountId }));
+define('admin.getRules', () => admin.getRules(), 'agent');
+define('admin.saveRules', (p, c) => admin.saveRules({ rules: p.rules ?? p, accountId: c.accountId }), 'agent');
+define('admin.partners.list', () => admin.partnersList(), 'agent');
+define('admin.partners.save', (p, c) => admin.partnersSave({ partners: p.partners, accountId: c.accountId }), 'agent');
+define('admin.setup', (_p, c) => admin.setupRequestType({ accountId: c.accountId }), 'agent');
+define('admin.loadDemo', (_p, c) => admin.loadDemo({ accountId: c.accountId }), 'agent');
+define('admin.simulateClose', (p, c) => admin.simulateClose({ dealId: p.dealId, won: p.won, accountId: c.accountId }), 'agent');
+define('admin.connectorStatus', () => admin.connectorStatus(), 'agent');
+define('admin.graphStatus', (_p, c) => admin.graphStatus({ accountId: c.accountId, cloudId: c.cloudId }), 'agent');
+define('admin.verdictTable', () => admin.verdictTable(), 'agent');
+define('admin.partnerView', () => admin.partnerView(), 'agent');
+define('admin.push', (_p, c) => admin.pushSettings({ accountId: c.accountId }), 'agent');
+define('admin.push.rotate', (_p, c) => admin.rotatePushSecret({ accountId: c.accountId }), 'agent');
+define('admin.importCsv', (p, c) => admin.importCsv({ csv: p.csv, accountId: c.accountId }), 'agent');
+define('admin.benchmark', (p, c) => admin.benchmark({ action: p.action, count: p.count, accountId: c.accountId }), 'agent');
+define('admin.mdf.list', () => admin.mdfList(), 'agent');
+define('admin.mdf.decide', (p, c) => admin.mdfDecide({ claimKey: p.claimKey, status: p.status, accountId: c.accountId }), 'agent');
+define('admin.mdf.budget', (p, c) => admin.mdfBudget({ ...p, accountId: c.accountId }), 'agent');
+define('admin.overlaps.upload', (p, c) => admin.overlapsUpload({ partnerId: p.partnerId, rows: p.rows, accountId: c.accountId }), 'agent');
 
 export const resolverHandler = resolver.getDefinitions();
 export { resolverHandler as resolver };
