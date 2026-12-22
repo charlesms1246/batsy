@@ -112,3 +112,14 @@ test('calendar evidence returns only a boolean and respects the window', async (
   assert.equal((await calendarEvidence(base, graphOf([ev('2026-07-10T10:00:00Z', ['p@partner.com', 'c@globex.com'])]))).influenced, false);
   assert.equal((await calendarEvidence(base, graphOf([ev('2026-06-10T10:00:00Z', ['p@partner.com'])]))).influenced, false);
 });
+
+test('probes page past withheld rows to the readable ones', async () => {
+  const { readableRows } = await import('../src/graph/probe.js');
+  const page = (cols, next) => ({ data: { customQuery: { edges: cols.map((data) => ({ node: { columns: [{ key: 'd', value: { id: 'x', data } }] } })), pageInfo: { hasNextPage: next, endCursor: 'c' } } } });
+  let calls = 0;
+  const asUser = async () => (++calls === 1 ? page([null, null], true) : page([{ id: 'd1', externalId: 'DL-1' }], false));
+  const r = await readableRows('deals', ['ExternalDeal'], 'd', { env: new Proxy({}, { get: () => 'k' }), asUser });
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.withheld, 2);
+  assert.equal(calls, 2);
+});

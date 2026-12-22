@@ -91,8 +91,9 @@ export async function indexRefreshPage({ cursor, full = false, accountId, displa
 
   if (page.done) {
     // A full read replaces the index; an incremental read only adds and updates. A full read
-    // that mapped no deals while the index had some is treated as a failed read, not as "no deals".
-    const lostDeals = run.deals === 0 && run.hadDeals;
+    // that mapped no deals while the index had some is treated as a failed read, not as "no deals";
+    // an incremental read with no changes is normal.
+    const lostDeals = !run.since && run.deals === 0 && run.hadDeals;
     if (lostDeals) console.log(`[index] full read mapped 0 deals (${run.unmapped} unmapped); keeping the existing deals`);
     // Two agents can refresh at once; only the run that started last may prune, or it
     // would delete rows the other run re-tagged.

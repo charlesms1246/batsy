@@ -18,6 +18,23 @@ const fromPage = (page, okWhen = (p) => p.rows.length > 0, detail = '') =>
     ? { ok: false, rows: 0, detail: page.error }
     : { ok: okWhen(page), rows: page.rows.length, detail };
 
+// Readable rows only. Nodes the graph withholds (for example, objects left by an uninstalled
+// environment) come back empty and can fill whole pages, so page past them, up to a limit.
+export async function readableRows(name, types, col, deps = {}, maxPages = 8) {
+  const rows = [];
+  let after = null;
+  let withheld = 0;
+  for (let i = 0; i < maxPages; i++) {
+    const p = await runPage(name, types, { ...deps, after });
+    if (p.error) return { rows, withheld, error: p.error };
+    for (const r of p.rows) (r[col] ? rows.push(r) : withheld++);
+    if (rows.length || !p.hasNextPage) break;
+    after = p.endCursor;
+  }
+  return { rows, withheld };
+}
+const skipped = (p) => (p.withheld ? ` (${p.withheld} withheld rows skipped)` : '');
+
 // B4 probe set, one first page each, so the admin can see which reads work on this site.
 export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } = {}, deps = {}) {
   const extra = (name, fn) => timed(name, async () => {
@@ -26,26 +43,26 @@ export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } 
   });
   return Promise.all([
     timed('A: deals readable', async () => {
-      const p = await runPage('deals', ['ExternalDeal'], deps);
-      return fromPage(p, (x) => x.rows.length > 0, p.rows[0]?.d ? `first stage: ${mapDeal(p.rows[0].d).stage}` : 'no deals');
+      const p = await readableRows('deals', ['ExternalDeal'], 'd', deps);
+      return fromPage(p, (x) => x.rows.length > 0, (p.rows[0]?.d ? `first stage: ${mapDeal(p.rows[0].d).stage}` : 'no deals') + skipped(p));
     }),
     timed("A': owner via owns-deals", async () => {
-      const p = await runPage('dealsWithOwners', ['ExternalDeal', 'AtlassianUser'], deps);
+      const p = await readableRows('dealsWithOwners', ['ExternalDeal', 'AtlassianUser'], 'd', deps);
       const viaEdge = p.rows.filter((r) => r.u).length;
       const owned = p.rows.filter((r) => mapDeal(r.d, r.u)?.ownerAccountIds.length).length;
       const u = p.rows.find((r) => r.u)?.u;
       const sample = u ? ` · sample user ${u.__typename} id=${String(u.id ?? u._nodeId).slice(0, 40)} accountId=${u.accountId ?? 'none'}` : '';
-      return fromPage(p, () => owned > 0, `${owned} of ${p.rows.length} deals have an owner (${viaEdge} via owns-deals edge, rest via description token)${sample}`);
+      return fromPage(p, () => owned > 0, `${owned} of ${p.rows.length} deals have an owner (${viaEdge} via owns-deals edge, rest via description token)${sample}${skipped(p)}`);
     }),
     timed('Accounts readable', async () => {
-      const p = await runPage('orgs', ['ExternalCustomerOrg'], deps);
+      const p = await readableRows('orgs', ['ExternalCustomerOrg'], 'o', deps);
       const withDomain = p.rows.filter((r) => mapOrg(r.o)?.domain).length;
-      return fromPage(p, () => withDomain > 0, `${withDomain} of ${p.rows.length} accounts yield a domain`);
+      return fromPage(p, () => withDomain > 0, `${withDomain} of ${p.rows.length} accounts yield a domain${skipped(p)}`);
     }),
     timed('E: partner field readable', async () => {
-      const p = await runPage('deals', ['ExternalDeal'], deps);
+      const p = await readableRows('deals', ['ExternalDeal'], 'd', deps);
       const n = p.rows.filter((r) => mapDeal(r.d)?.partnerId).length;
-      return fromPage(p, () => n > 0, `${n} deals carry a partner`);
+      return fromPage(p, () => n > 0, `${n} deals carry a partner${skipped(p)}`);
     }),
     timed('J1: message mentions issue', async () => {
       if (!issueAri) return { ok: false, rows: 0, detail: 'no issue to test against' };
@@ -59,7 +76,7 @@ export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } 
     }),
     extra('J3: calls on a deal', async () => {
       // The deal's graph id is not stored in SQL, so take one from a live read when none is given.
-      const id = dealAri ?? (await runPage('deals', ['ExternalDeal'], deps)).rows[0]?.d?.id;
+      const id = dealAri ?? (await readableRows('deals', ['ExternalDeal'], 'd', deps)).rows[0]?.d?.id;
       return dealCalls({ dealAri: id }, deps);
     }),
     extra('N1: AE manager', () => managerOf({ userAri }, deps)),
@@ -67,9 +84,9 @@ export function runProbes({ issueAri, issueKey, userAri, dealAri, accountName } 
     extra('N3: Loom on the issue', () => issueLooms({ issueAri }, deps)),
     extra('J4: calendar evidence', () => calendarEvidence({ userAri, windowStart: '2000-01-01', windowEnd: '2000-01-02' }, deps)),
     timed('J2: agreement document', async () => {
-      const p = await runPage('documents', ['ExternalDocument'], deps);
+      const p = await readableRows('documents', ['ExternalDocument'], 'd', deps);
       const n = p.rows.filter((r) => mapAgreement(r.d)).length;
-      return fromPage(p, () => n > 0, `${n} agreements`);
+      return fromPage(p, () => n > 0, `${n} agreements${skipped(p)}`);
     }),
   ]);
 }
@@ -80,7 +97,7 @@ export const salesforceModeBanner = ({ connected, dealsReadable }) => connected 
 export async function connectorStatus(deps = {}, store) {
   const c = await getConnection(store);
   if (!c) return { connected: false, connectionId: null, dealsReadable: 0, salesforceModeBanner: false };
-  const p = await runPage('deals', ['ExternalDeal'], deps);
+  const p = await readableRows('deals', ['ExternalDeal'], 'd', deps);
   const dealsReadable = p.error ? 0 : p.rows.length;
   return {
     connected: true, connectionId: c.connectionId, dealsReadable,

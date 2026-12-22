@@ -29,3 +29,29 @@ test('a manual refresh or an empty index reads everything; otherwise incremental
   assert.equal(await sinceFor({ full: false, deals: 0 }), null);
   assert.ok(await sinceFor({ full: false, deals: 40 }));
 });
+
+test('an incremental read with no changed deals is not reported as unavailable', async () => {
+  const saved = { ...process.env };
+  Object.assign(process.env, env);
+  const meta = { refreshedAt: new Date().toISOString(), deals: 40 };
+  const repo = {
+    getIndexMeta: async () => meta,
+    getState: async (k) => (k === 'lastFullRefresh' ? new Date().toISOString() : null),
+    listAccounts: async () => [],
+    startIndexRun: async (id) => { meta.runId = id; },
+    feedAmounts: async () => ({}),
+    writeIndexPage: async () => {},
+    recordIndexPage: async () => {},
+    finishIndexRun: async () => {},
+    pruneIndex: async () => { throw new Error('must not prune'); },
+  };
+  const jira = { isStaff: async () => true };
+  const readPage = async () => ({ rows: [], done: true, unmapped: 0 });
+  try {
+    const r = await indexRefreshPage({ cursor: null, accountId: 'a' }, { repo, jira, readPage });
+    assert.equal(r.incremental, true);
+    assert.equal(r.unavailable, undefined);
+  } finally {
+    process.env = saved;
+  }
+});
