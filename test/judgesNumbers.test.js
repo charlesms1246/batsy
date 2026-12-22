@@ -18,18 +18,18 @@ const LOAD = new Date('2027-01-11T10:00:00Z');
 const HOUR = 3600000;
 const DAY = 86400000;
 
-function world() {
+function world(load = LOAD) {
   const seed = demoSeed({ installerAccountId: ME });
   const feed = Object.fromEntries(seed.deals.map((d) => [d.dealId, { amount: d.amount, currency: d.currency }]));
   // The CRM index as a refresh writes it: the graph read has no amounts, so they come from the feed record.
   const accounts = {};
   for (const a of seed.accounts) accounts[a.domain] = { domain: a.domain, name: a.name, isCustomer: a.accountType === 'Customer', deals: [] };
   for (const d of seed.deals) accounts[d.domain].deals.push({ ...d, amountSource: 'feed' });
-  const s = { regs: new Map(), credits: [], issues: new Map(), props: new Map(), clock: LOAD, n: 0, state: { connector: { connectionId: 'c1' } } };
+  const s = { regs: new Map(), credits: [], issues: new Map(), props: new Map(), clock: load, n: 0, state: { connector: { connectionId: 'c1' } } };
   const partners = [];
   const repo = {
     getRules: async () => ({ ...DEFAULT_RULES }),
-    getIndexMeta: async () => ({ refreshedAt: LOAD.toISOString() }),
+    getIndexMeta: async () => ({ refreshedAt: load.toISOString() }),
     accountFor: async (d) => accounts[d] ?? null,
     registrationsForDomain: async (d) => [...s.regs.values()].filter((r) => r.domain === d),
     insertRegistration: async (r) => { s.regs.set(r.regKey, { remindedDays: [], ...r }); },
@@ -40,7 +40,12 @@ function world() {
     listPartners: async () => partners,
     partnerByOrgIds: async (ids) => partners.find((p) => ids.includes(p.orgId)) ?? null,
     feedAmounts: async (ids) => Object.fromEntries(ids.filter((id) => feed[id]).map((id) => [id, feed[id]])),
-    insertCredit: async (l, dealRead) => { s.credits.push({ ...l, id: s.credits.length + 1, reversalOf: l.reversalOf ?? null, dealRead }); return true; },
+    // Same unique key as the credits table: (reg_key, deal_id, reversal_of), reversal_of 0 for originals.
+    insertCredit: async (l, dealRead) => {
+      if (s.credits.some((c) => c.regKey === l.regKey && c.dealId === l.dealId && (c.reversalOf ?? 0) === (l.reversalOf ?? 0))) return false;
+      s.credits.push({ ...l, id: s.credits.length + 1, reversalOf: l.reversalOf ?? null, dealRead });
+      return true;
+    },
     listCredits: async ({ period, partnerId } = {}) => s.credits.filter((c) => (!period || c.period === period) && (!partnerId || c.partnerId === partnerId)),
     audit: async () => {},
     upsertPartner: async (p) => { const i = partners.findIndex((x) => x.id === p.id); if (i < 0) partners.push(p); else partners[i] = p; },
@@ -219,4 +224,61 @@ test('a never-refreshed CRM index turns "No conflict" into "Needs review"', asyn
   w.repo.getIndexMeta = async () => null;
   const r = await portalCheck({ domain: 'initrode.com', accountId: ME, actingFor: 'partner-b' }, w.deps);
   assert.equal(r.answerCode, 'NEEDS_REVIEW');
+});
+
+// Production as it stands: demo loaded in 2026-Q4, DL-0002 already closed won, so Partner A's
+// seeded registration already holds 7,200 in 2026-Q4. A judge then works in 2027-Q1.
+test('production walkthrough numbers', async () => {
+  const load = new Date('2026-12-21T10:00:00Z');
+  const w = world(load);
+  const { s, deps } = w;
+  const close = (dealId, won = true) => simulateClose({ dealId, won }, { installerAccountId: ME, connectionId: 'c1', now: () => s.clock.getTime(), write: async (_id, o) => ({ accepted: o.length, rejected: [] }) });
+  const apply = (row) => {
+    const acct = w.accounts[row.domain];
+    acct.deals = acct.deals.map((d) => (d.dealId === row.dealId ? { ...row, amountSource: 'feed' } : d));
+  };
+  const write = async (_id, o) => ({ accepted: o.length, rejected: [] });
+  const { earlierKey: seeded } = await loadDemo({ accountId: ME }, { ...deps, write });
+  s.clock = new Date(load.getTime() + HOUR);
+  apply((await close('DL-0002')).row);
+  await recomputeCredits({ accountId: ME }, deps);
+  assert.deepEqual(s.credits.map((l) => [l.regKey, l.creditType, l.credit, l.period]), [[seeded, 'sourced', 7200, '2026-Q4']]);
+  assert.equal(s.regs.get(seeded).protectedUntil, '2027-03-11T10:00:00.000Z');
+
+  // The judge, in January 2027, opens the Partner ledger (which refreshes the index), then acts as Partner B.
+  s.clock = new Date('2027-01-12T09:00:00Z');
+  w.repo.getIndexMeta = async () => ({ refreshedAt: s.clock.toISOString() });
+  assert.equal((await portalCheck({ domain: 'globex.com', accountId: ME, actingFor: 'partner-b' }, deps)).answerCode, 'NEEDS_REVIEW');
+  const g = await w.submit('globex.com', 'partner-b');
+  assert.deepEqual([g.verdict, g.status, g.dealId, g.ownerAccountId], ['CONFLICT_PARTNER', 'pending', null, null]);
+  assert.deepEqual(g.snapshot.rivalKeys, [seeded]);
+  await decideRegistration({ issueKey: g.regKey, decision: 'ACCEPT_INFLUENCED', reason: 'Co-sell: Partner A sourced', accountId: ME }, deps);
+
+  const sc = await portalCheck({ domain: 'stark-industries.com', accountId: ME, actingFor: 'partner-b' }, deps);
+  assert.equal(sc.message, 'No conflict found. Decision within 3 business days.');
+  const st = await w.submit('stark-industries.com', 'partner-b');
+  assert.deepEqual([st.verdict, st.status, st.decision, st.decisionType, st.dealId], ['CLEAR_ATTACHED', 'accepted', 'ACCEPT_SOURCED', 'sourced', 'DL-0007']);
+  const i = await w.submit('initrode.com', 'partner-b');
+  assert.deepEqual([i.verdict, i.status], ['CLEAR', 'accepted']);
+
+  s.clock = new Date('2027-01-12T10:00:00Z');
+  apply((await close('DL-0007')).row);
+  assert.deepEqual(await recomputeCredits({ accountId: ME }, deps), { created: 1, reversed: 0, checked: 4 });
+  assert.deepEqual(s.credits.slice(1).map((l) => [l.regKey, l.partnerId, l.creditType, l.amount, l.rate, l.credit, l.period, l.closeDate]),
+    [[st.regKey, 'partner-b', 'sourced', 120000, 0.1, 12000, '2027-Q1', '2027-01-12']]);
+  // The co-sell registration on globex gets nothing: its deal closed before it was registered.
+  assert.equal(s.credits.some((l) => l.regKey === g.regKey), false);
+
+  const ledger = await ledgerGet({ period: '2027-Q1' }, deps);
+  assert.deepEqual(ledger.queue, { pending: 0, waitingOnAe: 0, partnerConflicts: 0, protected: 4, expiringIn14Days: 0, creditLines: 2 });
+  assert.deepEqual(ledger.credits.map((r) => [r.partnerName, r.sourced, r.influenced, r.total]), [['Partner B (demo)', 12000, 0, 12000]]);
+  assert.deepEqual(ledger.periods, ['2027-Q1', '2026-Q4']);
+  assert.equal((await exportPayout({ period: '2027-Q1' }, deps)).csv.split('\r\n')[1], `2027-Q1,partner-b,Partner B (demo),${st.regKey},DL-0007,2027-01-12,sourced,120000,USD,0.1,12000,`);
+  assert.equal((await exportAttribution({ period: '2027-Q1' }, deps)).csv.split('\r\n').slice(1, -1).join('|'), `DL-0007,partner-b,Sourced,${st.regKey}`);
+  assert.equal((await exportPayout({ period: '2026-Q4' }, deps)).csv.split('\r\n')[1], `2026-Q4,partner-a,Partner A (demo),${seeded},DL-0002,2026-12-21,sourced,72000,USD,0.1,7200,`);
+
+  const rovo = { repo: w.repo, now: s.clock, baseUrl: '' };
+  assert.deepEqual((await querySourced({}, rovo)).partners.map((p) => [p.partner, p.sourced, p.total]), [['Partner B (demo)', 12000, 12000]]);
+  assert.equal((await querySourced({ period: '2026-Q4' }, rovo)).total, 7200);
+
 });
