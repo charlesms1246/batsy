@@ -277,6 +277,10 @@ test('production walkthrough numbers', async () => {
   assert.equal((await exportAttribution({ period: '2027-Q1' }, deps)).csv.split('\r\n').slice(1, -1).join('|'), `DL-0007,partner-b,Sourced,${st.regKey}`);
   assert.equal((await exportPayout({ period: '2026-Q4' }, deps)).csv.split('\r\n')[1], `2026-Q4,partner-a,Partner A (demo),${seeded},DL-0002,2026-12-21,sourced,72000,USD,0.1,7200,`);
 
+  assert.deepEqual((await scorecard({}, deps)).partners.map((p) => [p.name, p.registrations, p.accepted, p.won, p.winRate, p.sourced, p.influenced, p.avgCycleDays]), [
+    ['Partner A (demo)', 1, 1, 1, 100, 7200, 0, 10],
+    ['Partner B (demo)', 3, 3, 1, 33.3, 12000, 0, 0],
+  ]);
   const rovo = { repo: w.repo, now: s.clock, baseUrl: '' };
   assert.deepEqual((await querySourced({}, rovo)).partners.map((p) => [p.partner, p.sourced, p.total]), [['Partner B (demo)', 12000, 12000]]);
   assert.equal((await querySourced({ period: '2026-Q4' }, rovo)).total, 7200);
