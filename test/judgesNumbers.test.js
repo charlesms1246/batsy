@@ -40,9 +40,10 @@ function world(load = LOAD) {
     listPartners: async () => partners,
     partnerByOrgIds: async (ids) => partners.find((p) => ids.includes(p.orgId)) ?? null,
     feedAmounts: async (ids) => Object.fromEntries(ids.filter((id) => feed[id]).map((id) => [id, feed[id]])),
-    // Same unique key as the credits table: (reg_key, deal_id, reversal_of), reversal_of 0 for originals.
+    // Same unique key as the credits table: (reg_key, deal_id, reversal_of, generation), reversal_of 0 for originals.
     insertCredit: async (l, dealRead) => {
-      if (s.credits.some((c) => c.regKey === l.regKey && c.dealId === l.dealId && (c.reversalOf ?? 0) === (l.reversalOf ?? 0))) return false;
+      const key = (c) => [c.regKey, c.dealId, c.reversalOf ?? 0, c.generation ?? 0].join('|');
+      if (s.credits.some((c) => key(c) === key(l))) return false;
       s.credits.push({ ...l, id: s.credits.length + 1, reversalOf: l.reversalOf ?? null, dealRead });
       return true;
     },
